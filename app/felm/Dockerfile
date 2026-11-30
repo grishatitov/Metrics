@@ -1,0 +1,6 @@
+FROM python:3.12-slim
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_DISABLE_PIP_VERSION_CHECK=1
+WORKDIR /app
+RUN pip install --no-cache-dir scikit-learn==1.7.2
+COPY evaluate.py /app/
+USER 1000:1000

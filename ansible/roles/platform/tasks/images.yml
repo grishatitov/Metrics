@@ -1,0 +1,18 @@
+---
+- name: Собрать образы оценки и песочницы Inspect
+  ansible.builtin.command:
+    argv: >-
+      {{ ['docker', 'build', '--tag', item.image]
+         + (['--target', item.target] if item.target is defined else [])
+         + [platform_root + '/app/' + item.project] }}
+  loop: &images
+    - { project: lm-evaluation, image: "metrics-lm-evaluation:local" }
+    - { project: inspect-evals, target: runner, image: "metrics-inspect-evals:local" }
+    - { project: inspect-evals, target: sandbox, image: "metrics-inspect-sandbox:local" }
+    - { project: arc-agi, image: "metrics-arc-agi:local" }
+    - { project: felm, image: "metrics-felm:local" }
+    - { project: example, image: "metrics-python-example:local" }
+
+- name: Загрузить образы в Minikube
+  ansible.builtin.command: minikube --profile {{ platform_profile }} image load --daemon --overwrite=true {{ item.image }}
+  loop: *images

@@ -1,0 +1,49 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}
+  labels: { benchmark: felm }
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 604800
+  template:
+    metadata:
+      labels:
+        benchmark: felm
+    spec:
+      nodeSelector: { platform.node: apps }
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: evaluate
+          image: {{ .Values.image | quote }}
+          imagePullPolicy: Never
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          command: ["python", "/app/evaluate.py"]
+          env:
+            - { name: LIMIT, value: {{ .Values.limit | quote }} }
+            - { name: LLAMA_URL, value: {{ .Values.llamaURL | quote }} }
+            - { name: HOME, value: /tmp }
+            - { name: OMP_NUM_THREADS, value: "2" }
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { cpu: "2", memory: 1Gi }
+          volumeMounts:
+            - { name: work, mountPath: /tmp }
+            - { name: results, mountPath: /output, subPath: {{ .Release.Name | quote }} }
+            - { name: input, mountPath: /input, readOnly: true }
+      volumes:
+        - name: work
+          emptyDir: { sizeLimit: 2Gi }
+        - name: results
+          persistentVolumeClaim: { claimName: metric-results }
+        - name: input
+          persistentVolumeClaim: { claimName: metric-input, readOnly: true }

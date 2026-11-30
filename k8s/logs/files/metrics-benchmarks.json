@@ -1,0 +1,204 @@
+{
+  "title": "Metrics benchmarks",
+  "uid": "metrics-benchmarks",
+  "schemaVersion": 39,
+  "refresh": "30s",
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "links": [
+    {
+      "title": "Состояние стенда",
+      "type": "link",
+      "url": "/d/metrics-overview/metrics-overview"
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "benchmark",
+        "label": "Бенчмарк",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "query": "label_values({__name__=~\"metrics_benchmark_(score|count)\"}, benchmark)",
+          "refId": "StandardVariableQuery"
+        },
+        "definition": "label_values({__name__=~\"metrics_benchmark_(score|count)\"}, benchmark)",
+        "refresh": 1,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "options": []
+      },
+      {
+        "name": "model",
+        "label": "Модель",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "query": "label_values({__name__=~\"metrics_benchmark_(score|count)\",benchmark=~\"${benchmark:regex}\"}, model)",
+          "refId": "StandardVariableQuery"
+        },
+        "definition": "label_values({__name__=~\"metrics_benchmark_(score|count)\",benchmark=~\"${benchmark:regex}\"}, model)",
+        "refresh": 1,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "options": []
+      },
+      {
+        "name": "task",
+        "label": "Задача",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "query": "label_values({__name__=~\"metrics_benchmark_(score|count)\",benchmark=~\"${benchmark:regex}\",model=~\"${model:regex}\"}, task)",
+          "refId": "StandardVariableQuery"
+        },
+        "definition": "label_values({__name__=~\"metrics_benchmark_(score|count)\",benchmark=~\"${benchmark:regex}\",model=~\"${model:regex}\"}, task)",
+        "refresh": 1,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "options": []
+      },
+      {
+        "name": "indicator",
+        "label": "Показатель",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "query": "label_values({__name__=~\"metrics_benchmark_(score|count)\",benchmark=~\"${benchmark:regex}\",model=~\"${model:regex}\",task=~\"${task:regex}\"}, indicator)",
+          "refId": "StandardVariableQuery"
+        },
+        "definition": "label_values({__name__=~\"metrics_benchmark_(score|count)\",benchmark=~\"${benchmark:regex}\",model=~\"${model:regex}\",task=~\"${task:regex}\"}, indicator)",
+        "refresh": 1,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "options": []
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Последние оценки и история",
+      "type": "row",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 2,
+      "title": "Оценки",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 1,
+        "w": 12,
+        "h": 8
+      },
+      "description": "Каждая линия показывает показатель последнего прогона по задаче и модели. Показатели разных протоколов остаются отдельными рядами.",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (benchmark, model, task, indicator) (metrics_benchmark_score{benchmark=~\"${benchmark:regex}\",model=~\"${model:regex}\",task=~\"${task:regex}\",indicator=~\"${indicator:regex}\"})",
+          "legendFormat": "{{benchmark}} / {{model}} / {{task}} / {{indicator}}"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Объем выборки",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 1,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (benchmark, model, task, indicator) (metrics_benchmark_count{benchmark=~\"${benchmark:regex}\",model=~\"${model:regex}\",task=~\"${task:regex}\",indicator=~\"${indicator:regex}\"})",
+          "legendFormat": "{{benchmark}} / {{model}} / {{task}} / {{indicator}}"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Последние значения показателей",
+      "type": "table",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 24,
+        "h": 12
+      },
+      "description": "Таблица показывает числовые результаты. external обозначает прогоны без идентификатора модели.",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (benchmark, model, task, indicator, kind) (label_replace({__name__=~\"metrics_benchmark_(score|count)\",benchmark=~\"${benchmark:regex}\",model=~\"${model:regex}\",task=~\"${task:regex}\",indicator=~\"${indicator:regex}\"}, \"kind\", \"$1\", \"__name__\", \"metrics_benchmark_(score|count)\"))",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+---
+- name: Зависимости стенда
+  hosts: metrics
+  roles:
+    - host

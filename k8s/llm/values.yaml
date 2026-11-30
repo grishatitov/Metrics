@@ -1,0 +1,24 @@
+llama:
+  image:
+    repository: ghcr.io/ggml-org/llama.cpp
+    tag: server
+  model:
+    repository: unsloth/Qwen3.5-4B-GGUF
+    name: Qwen3.5-4B
+    quantization: Q4_K_M
+  storage: 40Gi
+  contextSize: 8192
+  thinking: false
+  cacheRamMiB: 512
+  ctxCheckpoints: 4
+  apiPrefix: ""
+  resources:
+    requests: { cpu: "1", memory: 4Gi }
+    limits: { cpu: "4", memory: 17Gi }
+  gpu:
+    enabled: true
+    wsl: false
+    memoryMiB: 0
+    layers: auto
+    fitTargetMiB: 256
+    imageTag: server-cuda

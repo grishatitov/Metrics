@@ -1,0 +1,18 @@
+---
+platform_root: "{{ playbook_dir | dirname }}"
+platform_profile: metrics
+platform_is_wsl: "{{ 'microsoft' in ansible_facts.kernel | lower }}"
+platform_wsl_cuda_tag: server-cuda12-b11434
+platform_charts: "{{ platform_root }}/k8s"
+platform_model_override: "{{ lookup('ansible.builtin.env', 'METRICS_MODEL') }}"
+platform_model_default: "{{ (lookup('ansible.builtin.file', platform_charts + '/llm/values.yaml') | from_yaml).llama.model.name }}"
+platform_models: "{{ lookup('ansible.builtin.file', platform_charts + '/llm/models.yaml') | from_yaml }}"
+platform_model_options: >-
+  --set-string llama.model.name={{ platform_model | quote }}
+  --set-string llama.model.repository={{ platform_models[platform_model] | quote }}
+platform_foundation: "{{ lookup('ansible.builtin.file', platform_charts + '/foundation/values.yaml') | from_yaml }}"
+platform_proxy: "{{ lookup('ansible.builtin.file', platform_charts + '/proxy/values.yaml') | from_yaml }}"
+platform_tls: "{{ platform_root }}/volumes/proxy/tls"
+platform_kubectl: "kubectl --context {{ platform_profile }}"
+platform_helm: "helm --kube-context {{ platform_profile }}"
+platform_dependency_charts: [gpu, logs, proxy]

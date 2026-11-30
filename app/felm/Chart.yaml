@@ -1,0 +1,5 @@
+apiVersion: v2
+name: felm
+description: Оценка на официальном датасете FELM
+type: application
+version: 0.1.0

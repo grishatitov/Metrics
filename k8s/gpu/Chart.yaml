@@ -1,0 +1,14 @@
+apiVersion: v2
+name: gpu
+description: Доступ к видеокарте на узле llms в Linux и WSL2
+type: application
+version: 0.4.0
+dependencies:
+  - name: hami
+    version: 2.10.0
+    repository: https://project-hami.github.io/HAMi/
+    condition: hami.enabled
+  - name: nvidia-device-plugin
+    version: 0.20.1
+    repository: https://nvidia.github.io/k8s-device-plugin
+    condition: nvidia-device-plugin.enabled

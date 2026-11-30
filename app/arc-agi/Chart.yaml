@@ -1,0 +1,5 @@
+apiVersion: v2
+name: arc-agi
+description: Оценка модели на публичном наборе ARC-AGI-1
+type: application
+version: 0.1.0

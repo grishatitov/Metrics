@@ -1,0 +1,20 @@
+---
+host_is_wsl: "{{ 'microsoft' in ansible_facts.kernel | lower }}"
+host_tools_dir: /opt/metrics-tools
+host_binaries:
+  - name: minikube
+    url: https://storage.googleapis.com/minikube/releases/v1.39.0/minikube-linux-amd64
+    checksum: sha256:https://storage.googleapis.com/minikube/releases/v1.39.0/minikube-linux-amd64.sha256
+  - name: kubectl
+    url: https://dl.k8s.io/release/v1.34.1/bin/linux/amd64/kubectl
+    checksum: sha256:https://dl.k8s.io/release/v1.34.1/bin/linux/amd64/kubectl.sha256
+host_archives:
+  - name: helm
+    url: https://get.helm.sh/helm-v3.19.0-linux-amd64.tar.gz
+    checksum: sha256:https://get.helm.sh/helm-v3.19.0-linux-amd64.tar.gz.sha256sum
+    binary: linux-amd64/helm
+  - name: terraform
+    url: https://mirror.yandex.ru/mirrors/releases.hashicorp.com/terraform/1.9.8/terraform_1.9.8_linux_amd64.zip
+    # SHA-256 опубликован HashiCorp для Terraform 1.9.8 Linux AMD64.
+    checksum: sha256:186e0145f5e5f2eb97cbd785bc78f21bae4ef15119349f6ad4fa535b83b10df8
+    binary: terraform

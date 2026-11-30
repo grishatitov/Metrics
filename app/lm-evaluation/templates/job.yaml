@@ -1,0 +1,65 @@
+{{- $metric := required "Укажите metric" .Values.metric }}
+{{- $tasks := required "Доступны glue, mmlu, gsm8k и truthfulqa" (get .Values.tasks $metric) }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}
+  labels: { benchmark: {{ $metric | quote }} }
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 604800
+  template:
+    metadata:
+      labels:
+        benchmark: {{ $metric | quote }}
+    spec:
+      nodeSelector: { platform.node: apps }
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: evaluate
+          image: {{ .Values.image | quote }}
+          imagePullPolicy: Never
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          env:
+            - { name: METRIC, value: {{ $metric | quote }} }
+            - { name: TASKS, value: {{ $tasks | quote }} }
+            - { name: HF_HOME, value: /cache/huggingface }
+            - { name: LIMIT, value: {{ .Values.limit | quote }} }
+            - { name: LLAMA_URL, value: {{ .Values.llamaURL | quote }} }
+            - { name: HOME, value: /tmp }
+            - { name: OMP_NUM_THREADS, value: "2" }
+          command: ["/bin/bash", "-ec"]
+          args:
+            - |
+              set -o pipefail
+              model=$(curl --fail --silent --show-error --max-time 30 "$LLAMA_URL/v1/models" | jq -ce '.data[0] | select(.id | type == "string" and length > 0)')
+              model_id=$(jq -r '.id' <<< "$model")
+              jq -n --arg metric "$METRIC" --arg limit "$LIMIT" --argjson model "$model" \
+                '{metric:$metric,limit:($limit | if . == "" then null else tonumber end),model:$model}' > /output/run.json.tmp
+              mv /output/run.json.tmp /output/run.json
+              if [[ -n $LIMIT ]]; then set -- --limit "$LIMIT"; fi
+              exec lm-eval run --model gguf --model_args "base_url=$LLAMA_URL,model=$model_id" \
+                --tasks "$TASKS" --output_path /output/lm-eval --log_samples "$@"
+          resources:
+            requests: { cpu: 500m, memory: 512Mi }
+            limits: { cpu: "5", memory: 8Gi }
+          volumeMounts:
+            - { name: work, mountPath: /tmp }
+            - { name: results, mountPath: /output, subPath: {{ .Release.Name | quote }} }
+            - { name: cache, mountPath: /cache }
+      volumes:
+        - name: work
+          emptyDir: { sizeLimit: 2Gi }
+        - name: results
+          persistentVolumeClaim: { claimName: metric-results }
+        - name: cache
+          persistentVolumeClaim: { claimName: metric-cache }

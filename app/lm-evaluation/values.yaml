@@ -1,0 +1,9 @@
+metric: gsm8k
+image: metrics-lm-evaluation:local
+llamaURL: http://llama.llm.svc.cluster.local:8080
+limit: ""
+tasks:
+  glue: glue
+  mmlu: mmlu
+  gsm8k: gsm8k
+  truthfulqa: truthfulqa_mc1,truthfulqa_mc2

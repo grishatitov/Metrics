@@ -1,0 +1,11 @@
+/terraform/.terraform/
+*.tfvars
+*.tfplan
+/volumes/**/*
+!/volumes/**/
+!/volumes/**/.gitkeep
+!/volumes/README.md
+__pycache__/
+*.pyc
+
+screens

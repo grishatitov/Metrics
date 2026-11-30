@@ -1,0 +1,5 @@
+metric: human-eval
+image: metrics-inspect-evals:local
+llamaURL: http://llama.llm.svc.cluster.local:8080
+limit: ""
+searxngURL: http://searxng.web.svc.cluster.local:8080

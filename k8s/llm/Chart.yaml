@@ -1,0 +1,5 @@
+apiVersion: v2
+name: llm
+description: Сервер llama.cpp
+type: application
+version: 0.1.0

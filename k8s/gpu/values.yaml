@@ -1,0 +1,12 @@
+hami:
+  enabled: false
+nvidia-device-plugin:
+  enabled: true
+  fullnameOverride: nvidia-device-plugin
+  affinity: null
+  nodeSelector:
+    platform.node: llms
+  config:
+    map: {}
+  tolerations:
+    - operator: Exists

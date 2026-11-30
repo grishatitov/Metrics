@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dashboard-metrics-overview
+  labels:
+    grafana_dashboard: "1"
+data:
+  metrics-overview.json: |-
+    {{- .Files.Get "files/metrics-overview.json" | nindent 4 }}
+  metrics-benchmarks.json: |-
+    {{- .Files.Get "files/metrics-benchmarks.json" | nindent 4 }}

@@ -1,0 +1,121 @@
+---
+- name: Проверить установленный Docker
+  ansible.builtin.command: docker --version
+  changed_when: false
+  failed_when: false
+  register: host_docker_cli
+  when: not host_is_wsl | bool
+
+- name: Индексы APT
+  become: true
+  block:
+    - name: Обновить индексы APT при необходимости
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 3600
+        update_cache_retries: 1
+        lock_timeout: 600
+  rescue:
+    - name: Повторить обновление с выводом ошибок APT
+      ansible.builtin.command: apt-get -o Acquire::Retries=1 update --error-on=any
+      changed_when: false
+
+- name: Пакеты Ubuntu
+  become: true
+  ansible.builtin.apt:
+    name: [ca-certificates, curl, git, openssl, python3-venv, unzip]
+    lock_timeout: 600
+
+- name: Docker Engine в Ubuntu
+  become: true
+  when: not host_is_wsl | bool
+  block:
+    - name: Установить Docker при отсутствии
+      ansible.builtin.apt:
+        name: docker.io
+        lock_timeout: 600
+      when: host_docker_cli.rc != 0
+
+    - name: Запустить Docker
+      ansible.builtin.service:
+        name: docker
+        enabled: true
+        state: started
+
+    - name: Добавить пользователя в группу docker
+      ansible.builtin.user:
+        name: "{{ ansible_user_id }}"
+        groups: docker
+        append: true
+
+- name: Установить инструменты стенда
+  become: true
+  vars:
+    host_archive_dir: "{{ host_tools_dir }}/{{ item.url | basename }}"
+  block:
+    - name: Каталог инструментов
+      ansible.builtin.file:
+        path: "{{ host_tools_dir }}/bin"
+        state: directory
+        mode: "0755"
+
+    - name: Загрузить Minikube и kubectl
+      ansible.builtin.get_url:
+        url: "{{ item.url }}"
+        checksum: "{{ item.checksum }}"
+        dest: "{{ host_tools_dir }}/bin/{{ item.name }}"
+        mode: "0755"
+      loop: "{{ host_binaries }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Создать каталоги Helm и Terraform
+      ansible.builtin.file:
+        path: "{{ host_archive_dir }}"
+        state: directory
+        mode: "0755"
+      loop: "{{ host_archives }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Загрузить архивы Helm и Terraform
+      ansible.builtin.get_url:
+        url: "{{ item.url }}"
+        checksum: "{{ item.checksum }}"
+        dest: "{{ host_archive_dir }}.archive"
+        mode: "0644"
+      loop: "{{ host_archives }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Распаковать архивы
+      ansible.builtin.unarchive:
+        src: "{{ host_archive_dir }}.archive"
+        dest: "{{ host_archive_dir }}"
+        creates: "{{ host_archive_dir }}/{{ item.binary }}"
+        remote_src: true
+      loop: "{{ host_archives }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Создать ссылки на Helm и Terraform
+      ansible.builtin.file:
+        src: "{{ host_archive_dir }}/{{ item.binary }}"
+        dest: "{{ host_tools_dir }}/bin/{{ item.name }}"
+        state: link
+      loop: "{{ host_archives }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+- name: Проверить доступ к Docker
+  ansible.builtin.command: docker info
+  changed_when: false
+  register: host_docker
+  failed_when: false
+
+- name: Показать способ восстановления доступа
+  ansible.builtin.assert:
+    that: host_docker.rc == 0
+    fail_msg: >-
+      Docker недоступен. В WSL запустите Docker Desktop и включите WSL integration.
+      В Ubuntu войдите в терминал заново после добавления в группу docker.

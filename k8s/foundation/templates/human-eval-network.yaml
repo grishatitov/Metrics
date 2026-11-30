@@ -1,0 +1,11 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: human-eval-offline
+  namespace: app
+spec:
+  podSelector:
+    matchLabels: { benchmark: human-eval }
+    matchExpressions:
+      - { key: metrics.io/inspect, operator: DoesNotExist }
+  policyTypes: [Ingress, Egress]

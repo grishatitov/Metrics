@@ -1,0 +1,69 @@
+{{- $paths := list "app/input" "app/results" "app/cache" "llm/llama" "logs/grafana" "logs/prometheus" }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: metrics-exporter
+data:
+  metrics_exporter.py: |-
+    {{- .Files.Get "files/metrics_exporter.py" | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: metrics-exporter
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: metrics-exporter }
+  template:
+    metadata:
+      labels: { app: metrics-exporter }
+      annotations:
+        checksum/script: {{ .Files.Get "files/metrics_exporter.py" | sha256sum }}
+    spec:
+      nodeSelector: { platform.node: core }
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: exporter
+          image: python:3.12-slim
+          command: [python3, -Bu, /app/metrics_exporter.py]
+          ports:
+            - { name: metrics, containerPort: 9100 }
+          readinessProbe:
+            httpGet: { path: /metrics, port: metrics }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 25m, memory: 32Mi }
+            limits: { memory: 256Mi }
+          volumeMounts:
+            - { name: script, mountPath: /app, readOnly: true }
+            {{- range $path := $paths }}
+            - { name: {{ replace "/" "-" $path }}, mountPath: /volumes/{{ $path }}, readOnly: true }
+            {{- end }}
+      volumes:
+        - name: script
+          configMap: { name: metrics-exporter }
+        {{- range $path := $paths }}
+        - name: {{ replace "/" "-" $path }}
+          hostPath: { path: /volumes/{{ $path }}, type: Directory }
+        {{- end }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: metrics-exporter
+spec:
+  selector:
+    matchLabels: { app: metrics-exporter }
+  podMetricsEndpoints:
+    - port: metrics
+      interval: 30s

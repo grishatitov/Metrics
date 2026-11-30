@@ -1,0 +1,23 @@
+---
+- name: Проверить наличие Helm-зависимостей
+  ansible.builtin.command: helm dependency list {{ (platform_charts + '/' + item) | quote }}
+  changed_when: false
+  register: platform_dependency_status
+  loop: "{{ platform_dependency_charts }}"
+
+- name: Добавить репозитории для отсутствующих зависимостей
+  ansible.builtin.command: helm repo add {{ item.name }} {{ item.url }} --force-update
+  loop:
+    - { name: ingress-nginx, url: "https://kubernetes.github.io/ingress-nginx" }
+    - { name: prometheus-community, url: "https://prometheus-community.github.io/helm-charts" }
+    - { name: jaeger, url: "https://jaegertracing.github.io/helm-charts" }
+    - { name: hami, url: "https://project-hami.github.io/HAMi/" }
+    - { name: nvidia, url: "https://nvidia.github.io/k8s-device-plugin" }
+  when: platform_dependency_status.results | rejectattr('stdout', 'search', 'missing|wrong version|unpacked') | list | length != platform_dependency_charts | length
+
+- name: Восстановить зависимости из Chart.lock
+  ansible.builtin.command: helm dependency build {{ (platform_charts + '/' + item.item) | quote }}
+  loop: "{{ platform_dependency_status.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: item.stdout is search('missing|wrong version|unpacked')

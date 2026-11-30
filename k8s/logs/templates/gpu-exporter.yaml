@@ -1,0 +1,52 @@
+{{- if .Values.wslGPU }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: metrics-gpu-exporter
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: metrics-gpu-exporter }
+  template:
+    metadata:
+      labels: { app: metrics-gpu-exporter }
+      annotations:
+        checksum/script: {{ .Files.Get "files/metrics_exporter.py" | sha256sum }}
+    spec:
+      nodeSelector: { platform.node: llms }
+      automountServiceAccountToken: false
+      containers:
+        - name: exporter
+          image: python:3.12-slim
+          command: [python3, -Bu, /app/metrics_exporter.py, gpu]
+          securityContext: { privileged: true, readOnlyRootFilesystem: true }
+          env:
+            - { name: LD_LIBRARY_PATH, value: /usr/lib/wsl/lib }
+          ports:
+            - { name: metrics, containerPort: 9100 }
+          resources:
+            requests: { cpu: 25m, memory: 32Mi }
+            limits: { memory: 96Mi }
+          volumeMounts:
+            - { name: script, mountPath: /app, readOnly: true }
+            - { name: wsl-dxg, mountPath: /dev/dxg }
+            - { name: wsl-driver, mountPath: /usr/lib/wsl, readOnly: true }
+      volumes:
+        - name: script
+          configMap: { name: metrics-exporter }
+        - name: wsl-dxg
+          hostPath: { path: /dev/dxg, type: CharDevice }
+        - name: wsl-driver
+          hostPath: { path: /opt/metrics-wsl/driver, type: Directory }
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: metrics-gpu-exporter
+spec:
+  selector:
+    matchLabels: { app: metrics-gpu-exporter }
+  podMetricsEndpoints:
+    - port: metrics
+      interval: 30s
+{{- end }}

@@ -1,0 +1,163 @@
+---
+- name: Параметры Terraform
+  ansible.builtin.command: terraform -chdir={{ (platform_root + '/terraform') | quote }} output -json
+  changed_when: false
+  register: platform_tf
+
+- name: Узлы и GPU
+  ansible.builtin.set_fact:
+    platform_nodes: "{{ (platform_tf.stdout | from_json).nodes.value }}"
+    platform_gpu_requested: "{{ (platform_tf.stdout | from_json).gpu.value }}"
+
+- name: Определить режим GPU в WSL2
+  ansible.builtin.set_fact:
+    platform_wsl_gpu: "{{ platform_is_wsl | bool and platform_gpu_requested | bool }}"
+
+- name: Прочитать модель из сервиса llama
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - --context
+      - "{{ platform_profile }}"
+      - -n
+      - llm
+      - get
+      - service/llama
+      - --ignore-not-found
+      - '-o=jsonpath={.metadata.annotations.metrics\.io/model}'
+  changed_when: false
+  register: platform_llama_service
+  when: not platform_model_override
+
+- name: Прочитать аргументы установленного llama-server
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - --context
+      - "{{ platform_profile }}"
+      - -n
+      - llm
+      - get
+      - deployment
+      - llama
+      - --ignore-not-found
+      - '-o=jsonpath-as-json={.spec.template.spec.containers[?(@.name=="llama")].args}'
+  changed_when: false
+  register: platform_llama
+  when: not platform_model_override and not platform_llama_service.stdout
+
+- name: Определить модель
+  ansible.builtin.set_fact:
+    platform_model: >-
+      {{ platform_model_override or (installed_model if installed_model in platform_models else platform_model_default) }}
+  vars:
+    llama_args: "{{ (platform_llama.stdout | default('[[]]', true) | from_json | first) | default([]) }}"
+    installed_model: >-
+      {{ (platform_llama_service.stdout | default('')) or
+         (llama_args[llama_args.index('--alias') + 1] if '--alias' in llama_args else '') }}
+
+- name: Проверить модель
+  ansible.builtin.assert:
+    that: platform_model in platform_models
+    fail_msg: "Модель {{ platform_model }} отсутствует в k8s/llm/models.yaml."
+
+- name: Дождаться узлов
+  ansible.builtin.command: "{{ platform_kubectl }} wait --for=condition=Ready node/{{ item.value.name }} --timeout=10m"
+  changed_when: false
+  loop: "{{ platform_nodes | dict2items }}"
+
+- name: Метки узлов
+  ansible.builtin.command: "{{ platform_kubectl }} label node {{ item.value.name }} platform.node={{ item.key }} --overwrite"
+  changed_when: false
+  loop: "{{ platform_nodes | dict2items }}"
+
+- name: Проверить общий каталог на каждом узле
+  ansible.builtin.command: docker exec {{ item.value.name }} test -f /volumes/.gitkeep
+  changed_when: false
+  loop: "{{ platform_nodes | dict2items }}"
+
+- name: Подготовить каталоги PV
+  ansible.builtin.file:
+    path: "{{ platform_root }}/volumes/{{ item.path }}"
+    state: directory
+    mode: "{{ '0755' if item.path == 'app/input' else '0777' }}"
+  loop: "{{ platform_foundation.volumes }}"
+
+- name: Подгрузить зависимости Helm
+  ansible.builtin.import_tasks: dependencies.yml
+
+- name: Namespace и тома
+  ansible.builtin.command: >-
+    {{ platform_helm }} upgrade --install foundation {{ (platform_charts + '/foundation') | quote }}
+    --namespace default --wait --timeout 10m
+
+- name: TLS и учетная запись Grafana
+  ansible.builtin.import_tasks: secrets.yml
+
+- name: Настроить GPU
+  ansible.builtin.import_tasks: gpu.yml
+
+- name: Найти старый контейнер llama.cpp
+  ansible.builtin.command: >-
+    docker ps -a --filter name=^/{{ platform_profile }}-llama-gpu$
+    --filter label=metrics.profile={{ platform_profile }}
+    --format '{{ "{{.ID}} {{.State}}" }}'
+  register: platform_llama_legacy
+  changed_when: false
+
+- name: Освободить VRAM от старого контейнера llama.cpp
+  ansible.builtin.command: "docker stop {{ platform_llama_legacy.stdout.split() | first }}"
+  when: platform_llama_legacy.stdout.endswith(' running')
+
+- name: Мониторинг, SearXNG, llama.cpp и Ingress
+  ansible.builtin.command: >-
+    {{ platform_helm }} upgrade --install {{ item.name }} {{ (platform_charts + '/' + item.name) | quote }}
+    --namespace {{ item.name }} {{ item.options | default('') }} --wait --timeout 30m
+  loop:
+    - name: logs
+      options: "--set wslGPU={{ platform_wsl_gpu | bool | lower }}"
+    - { name: web }
+    - name: llm
+      options: >-
+        --atomic
+        --set llama.gpu.enabled={{ platform_gpu_requested | bool | lower }}
+        --set llama.gpu.wsl={{ platform_wsl_gpu | bool | lower }}
+        {{ ('--set-string llama.gpu.imageTag=' + (platform_wsl_cuda_tag | quote)) if platform_wsl_gpu | bool else '' }}
+        {{ platform_model_options }}
+    - { name: proxy }
+
+- name: Проверить размещение весов в памяти CUDA0
+  ansible.builtin.shell: |
+    set -o pipefail
+    {{ platform_kubectl }} -n llm logs deployment/llama -c llama |
+      awk '/CUDA0(_Mapped)?[[:space:]]+model buffer size/ && $(NF-1) + 0 > 0 {print; found=1} END {if (!found) exit 1}'
+  args:
+    executable: /bin/bash
+  register: platform_llama_cuda
+  changed_when: false
+  when: platform_wsl_gpu | bool
+
+- name: Показать объём весов в памяти CUDA0
+  ansible.builtin.debug:
+    var: platform_llama_cuda.stdout_lines
+  when: platform_wsl_gpu | bool
+
+- name: Проверить генерацию через сервис llama из узла apps
+  ansible.builtin.shell: |
+    set -e
+    address=$({{ platform_kubectl }} -n llm get service/llama -o 'jsonpath={.spec.clusterIP}')
+    docker exec {{ platform_nodes.apps.name }} curl --fail-with-body --silent --show-error --noproxy '*' \
+      --retry 5 --retry-connrefused --retry-delay 2 --max-time 60 \
+      --header 'Content-Type: application/json' --data '{"prompt":"Hello","n_predict":1}' \
+      "http://$address:8080{{ llama.apiPrefix }}/completion"
+  vars:
+    llama: "{{ (lookup('ansible.builtin.file', platform_charts + '/llm/values.yaml') | from_yaml).llama }}"
+  changed_when: false
+  when: platform_wsl_gpu | bool
+
+- name: Удалить старый контейнер llama.cpp после миграции
+  ansible.builtin.command: "docker rm {{ platform_llama_legacy.stdout.split() | first }}"
+  when: platform_llama_legacy.stdout != ''
+
+- name: Собрать образы приложений
+  ansible.builtin.import_tasks: images.yml

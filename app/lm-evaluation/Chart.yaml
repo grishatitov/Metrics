@@ -1,0 +1,5 @@
+apiVersion: v2
+name: lm-evaluation
+description: LM Evaluation Harness для GLUE, MMLU, GSM8K и TruthfulQA
+type: application
+version: 0.1.0

@@ -1,0 +1,9 @@
+---
+- name: Развёртывание стенда
+  hosts: metrics
+  gather_subset:
+    - '!all'
+    - '!min'
+    - kernel
+  roles:
+    - platform

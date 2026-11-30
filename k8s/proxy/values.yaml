@@ -1,0 +1,25 @@
+routes:
+  - { host: metrics-grafana.local, namespace: logs, service: logs-grafana, port: 80 }
+  - { host: metrics-jaeger.local, namespace: logs, service: jaeger, port: 16686 }
+  - { host: metrics-llama.local, namespace: llm, service: llama, port: 8080 }
+annotations:
+  nginx.ingress.kubernetes.io/proxy-read-timeout: "600"
+tlsSecret: metrics-tls
+ingress-nginx:
+  fullnameOverride: ingress-nginx
+  controller:
+    metrics:
+      enabled: true
+      serviceMonitor:
+        enabled: true
+        scrapeInterval: 30s
+    nodeSelector:
+      platform.node: core
+    service:
+      type: ClusterIP
+    ingressClassResource:
+      name: nginx
+    admissionWebhooks:
+      patch:
+        nodeSelector:
+          platform.node: core

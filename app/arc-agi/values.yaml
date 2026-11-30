@@ -1,0 +1,4 @@
+metric: arc-agi
+image: metrics-arc-agi:local
+llamaURL: http://llama.llm.svc.cluster.local:8080
+limit: ""

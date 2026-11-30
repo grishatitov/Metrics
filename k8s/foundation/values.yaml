@@ -1,0 +1,10 @@
+namespaces: [gpu, proxy, logs, llm, app, web]
+environments:
+  names: []
+volumes:
+  - { path: logs/grafana, claim: logs/logs-grafana, size: 2Gi, node: core }
+  - { path: logs/prometheus, size: 20Gi, node: core }
+  - { path: llm/llama, claim: llm/models-llama-0, size: 40Gi, node: llms }
+  - { path: app/input, claim: app/metric-input, size: 10Gi, node: apps, hostFiles: true }
+  - { path: app/results, claim: app/metric-results, size: 40Gi, node: apps, hostFiles: true }
+  - { path: app/cache, claim: app/metric-cache, size: 80Gi, node: apps, hostFiles: true }

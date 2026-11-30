@@ -1,0 +1,87 @@
+---
+- name: Отключить встроенный плагин Minikube
+  ansible.builtin.command: minikube --profile {{ platform_profile }} addons disable nvidia-device-plugin
+  when: platform_gpu_requested | bool
+
+- name: Удалить DaemonSet встроенного плагина
+  ansible.builtin.command: >-
+    {{ platform_kubectl }} -n kube-system delete daemonset nvidia-device-plugin-daemonset --ignore-not-found
+  register: platform_gpu_addon
+  changed_when: "'deleted' in platform_gpu_addon.stdout"
+  when: platform_gpu_requested | bool
+
+- name: Настроить NVIDIA на узле llms
+  when: platform_gpu_requested | bool and not platform_wsl_gpu | bool
+  block:
+    - name: Проверить передачу GPU контейнеру llms
+      ansible.builtin.command:
+        argv:
+          - docker
+          - inspect
+          - --format
+          - '{{ "{{" }}json .HostConfig.DeviceRequests{{ "}}" }}'
+          - "{{ platform_nodes.llms.name }}"
+      register: platform_devices
+      changed_when: false
+      failed_when: platform_devices.rc != 0 or 'gpu' not in platform_devices.stdout
+
+    - name: Установить NVIDIA Device Plugin
+      ansible.builtin.command: >-
+        {{ platform_helm }} upgrade --install gpu {{ (platform_charts + '/gpu') | quote }}
+        --namespace gpu --set nvidia-device-plugin.enabled=true --timeout 2m
+
+    - name: Дождаться запуска NVIDIA Device Plugin
+      ansible.builtin.command: >-
+        {{ platform_kubectl }} -n gpu rollout status daemonset/nvidia-device-plugin --timeout=2m
+      changed_when: false
+
+    - name: Дождаться регистрации GPU на llms
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - --context
+          - "{{ platform_profile }}"
+          - get
+          - node
+          - "{{ platform_nodes.llms.name }}"
+          - '-o=jsonpath={.status.allocatable.nvidia\.com/gpu}'
+      changed_when: false
+      register: platform_gpu_status
+      until: platform_gpu_status.stdout | int >= 1
+      retries: 6
+      delay: 5
+
+  rescue:
+    - name: Прочитать журнал NVIDIA Device Plugin
+      ansible.builtin.shell: |
+        {{ platform_kubectl }} -n gpu logs daemonset/nvidia-device-plugin --previous --tail=20 --pod-running-timeout=5s 2>/dev/null ||
+        {{ platform_kubectl }} -n gpu logs daemonset/nvidia-device-plugin --tail=20 --pod-running-timeout=5s
+      register: platform_gpu_log
+      changed_when: false
+      failed_when: false
+
+    - name: Причина сбоя GPU
+      ansible.builtin.debug:
+        msg:
+          - "{{ ansible_failed_task.name }}"
+          - "{{ ansible_failed_result.stderr | default(ansible_failed_result.msg | default(''), true) }}"
+          - "{{ platform_gpu_log.stdout_lines | default(platform_gpu_log.stderr_lines | default([]), true) }}"
+
+    - name: Сообщить о недоступности GPU
+      ansible.builtin.fail:
+        msg: "Проверьте драйвер NVIDIA и NVIDIA Container Toolkit."
+
+- name: Подготовить устройство и библиотеки WSL2 на llms
+  ansible.builtin.command:
+    argv:
+      - bash
+      - "{{ role_path }}/files/wsl-gpu.sh"
+      - "{{ platform_nodes.llms.name }}"
+  when: platform_wsl_gpu | bool
+
+- name: Отключить Device Plugin для WSL2 или CPU
+  ansible.builtin.command: >-
+    {{ platform_helm }} upgrade --install gpu {{ (platform_charts + '/gpu') | quote }}
+    --namespace gpu --set hami.enabled=false,nvidia-device-plugin.enabled=false
+    --wait --timeout 5m
+  when: platform_wsl_gpu | bool or not platform_gpu_requested | bool

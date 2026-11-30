@@ -1,0 +1,5 @@
+apiVersion: v2
+name: inspect-sandbox
+description: Изолированное выполнение инструментов Inspect
+type: application
+version: 0.1.0
