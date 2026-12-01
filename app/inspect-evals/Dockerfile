@@ -22,8 +22,49 @@ RUN apt-get update \
     && tar -xzf "$archive" -C /usr/local/bin --strip-components=1 linux-amd64/helm \
     && rm "$archive" "$archive.sha256"
 RUN pip install --no-cache-dir 'inspect-ai==0.3.278' 'inspect-evals[gaia]==0.26.0' \
-        'inspect-k8s-sandbox==0.14.0'
+        'inspect-k8s-sandbox==0.14.0' 'openai==3.4.0' 'agent-client-protocol==0.12.1'
 COPY runner.py /app/
 COPY sandbox /app/sandbox
-RUN python -c 'import runner'
+RUN LLAMA_SERVER_API_KEY=local python - <<'PY'
+import json
+from tempfile import TemporaryDirectory
+
+import httpx2
+from inspect_ai import Task, eval
+from inspect_ai.dataset import Sample
+from inspect_ai.model import ChatMessageSystem, ChatMessageUser
+
+from runner import LlamaChatClient
+
+async def respond(request):
+    messages = json.loads(await request.aread())["messages"]
+    assert [message["role"] for message in messages] == ["system", "user"]
+    assert messages[0]["content"] == "First instruction.\n\nSecond instruction."
+    return httpx2.Response(200, json={
+        "id": "build-check",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "build-check",
+        "choices": [{
+            "index": 0,
+            "message": {"role": "assistant", "content": "ok"},
+            "finish_reason": "stop",
+        }],
+        "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
+    })
+
+client = LlamaChatClient(transport=httpx2.MockTransport(respond))
+with TemporaryDirectory() as log_dir:
+    task = Task(dataset=[Sample(input=[
+        ChatMessageSystem(content="First instruction."),
+        ChatMessageSystem(content="Second instruction."),
+        ChatMessageUser(content="ping"),
+    ], target="ok")])
+    logs = eval(
+        task, model="openai-api/llama-server/build-check", model_base_url="http://127.0.0.1:8080/v1",
+        model_args={"emulate_tools": True, "http_client": client}, display="none",
+        log_dir=log_dir, fail_on_error=True, max_retries=0, timeout=5,
+    )
+    assert logs[0].status == "success"
+PY
 USER 1000:1000

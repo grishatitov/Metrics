@@ -4,6 +4,7 @@ from pathlib import Path
 from urllib.request import urlopen
 
 import httpx
+import httpx2
 from inspect_ai import eval
 from inspect_ai.agent import react
 from inspect_ai.tool import ToolError, bash, python, tool
@@ -13,6 +14,35 @@ from inspect_evals.humaneval import humaneval
 from k8s_sandbox import K8sSandboxEnvironmentConfig
 
 OUTPUT = Path("/output")
+
+
+class LlamaChatClient(httpx2.AsyncClient):
+    async def send(self, request, **kwargs):
+        if request.method == "POST" and request.url.path.endswith("/chat/completions"):
+            payload = json.loads(await request.aread())
+            messages = payload["messages"]
+            system = [message for message in messages if message["role"] == "system"]
+            if system and system != messages[:1]:
+                # Qwen's chat template accepts only one system message at the start.
+                content = [message["content"] for message in system]
+                if all(isinstance(part, str) for part in content):
+                    merged = "\n\n".join(content)
+                else:
+                    merged = [
+                        block
+                        for part in content
+                        for block in ([{"type": "text", "text": part}] if isinstance(part, str) else part)
+                    ]
+                payload["messages"] = [
+                    {"role": "system", "content": merged},
+                    *(message for message in messages if message["role"] != "system"),
+                ]
+                headers = request.headers.copy()
+                headers.pop("Content-Length", None)
+                request = httpx2.Request(
+                    request.method, request.url, json=payload, headers=headers, extensions=request.extensions,
+                )
+        return await super().send(request, **kwargs)
 
 
 @tool
@@ -63,8 +93,14 @@ def main():
         agent = react(tools=[bash(timeout=30), python(timeout=30), searxng_search()])
         task = gaia(split="validation", solver=agent, sandbox=sandbox)
         protocol = "gaia-validation-searxng"
-        options = {"model_args": {"emulate_tools": True}, "temperature": 0,
-                   "message_limit": 30, "max_tool_output": 2400}
+        options = {
+            "model_args": {"emulate_tools": True, "http_client": LlamaChatClient()},
+            "temperature": 0,
+            "message_limit": 30,
+            "max_tool_output": 2400,
+            "max_retries": 2,
+            "timeout": 180,
+        }
     elif metric == "human-eval":
         task = humaneval()
         protocol = "human-eval-inspect"

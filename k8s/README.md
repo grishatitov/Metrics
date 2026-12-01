@@ -10,7 +10,7 @@
 | [web](web/README.md) | Метапоиск SearXNG | core |
 | [Чарты проектов app](../app/README.md) | LM Evaluation Harness, Inspect Evals, ARC-AGI, FELM и Python-пример | apps |
 
-Ansible развёртывает `foundation → gpu → logs → web → llm → proxy`. Команда `bash app/app.sh start` создаёт Job из чарта соответствующего проекта. Для GAIA и HumanEval Inspect создаёт поды через `app/inspect-evals/sandbox` в namespace `app-sandbox`.
+Ansible развёртывает `foundation → gpu → logs → web → llm → proxy`. Команда `./methods.sh run` создаёт Job из чарта соответствующего проекта. Для GAIA и HumanEval Inspect создаёт поды через `app/inspect-evals/sandbox` в namespace `app-sandbox`.
 
 ```bash
 helm lint k8s/foundation k8s/gpu k8s/logs k8s/web k8s/llm k8s/proxy

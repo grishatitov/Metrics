@@ -18,7 +18,7 @@
     "list": [
       {
         "name": "benchmark",
-        "label": "Бенчмарк",
+        "label": "Метод",
         "type": "query",
         "datasource": {
           "type": "prometheus",
@@ -112,66 +112,78 @@
   },
   "panels": [
     {
-      "id": 1,
-      "title": "Последние оценки и история",
-      "type": "row",
+      "id": 5,
+      "title": "Последние оценки методов",
+      "type": "table",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "gridPos": {
         "x": 0,
         "y": 0,
         "w": 24,
-        "h": 1
+        "h": 9
       },
-      "collapsed": false,
-      "panels": []
-    },
-    {
-      "id": 2,
-      "title": "Оценки",
-      "type": "timeseries",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 1,
-        "w": 12,
-        "h": 8
-      },
-      "description": "Каждая линия показывает показатель последнего прогона по задаче и модели. Показатели разных протоколов остаются отдельными рядами.",
+      "description": "Основные оценки последних завершённых прогонов. TruthfulQA показан отдельными строками для MC1 и MC2. Применяются фильтры «Метод» и «Модель».",
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (benchmark, model, task, indicator) (metrics_benchmark_score{benchmark=~\"${benchmark:regex}\",model=~\"${model:regex}\",task=~\"${task:regex}\",indicator=~\"${indicator:regex}\"})",
-          "legendFormat": "{{benchmark}} / {{model}} / {{task}} / {{indicator}}"
+          "expr": "max by (method, model, indicator) (metrics_benchmark_primary_score{method!=\"\",benchmark=~\"${benchmark:regex}\",model=~\"${model:regex}\"})",
+          "instant": true,
+          "range": false,
+          "format": "table"
         }
-      ]
-    },
-    {
-      "id": 3,
-      "title": "Объем выборки",
-      "type": "timeseries",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "x": 12,
-        "y": 1,
-        "w": 12,
-        "h": 8
-      },
+      ],
       "fieldConfig": {
-        "defaults": {
-          "unit": "short"
-        },
-        "overrides": []
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Оценка"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          }
+        ]
       },
-      "targets": [
+      "options": {
+        "sortBy": [
+          {
+            "displayName": "Метод",
+            "desc": false
+          }
+        ]
+      },
+      "transformations": [
         {
-          "refId": "A",
-          "expr": "max by (benchmark, model, task, indicator) (metrics_benchmark_count{benchmark=~\"${benchmark:regex}\",model=~\"${model:regex}\",task=~\"${task:regex}\",indicator=~\"${indicator:regex}\"})",
-          "legendFormat": "{{benchmark}} / {{model}} / {{task}} / {{indicator}}"
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "method": 0,
+              "model": 1,
+              "indicator": 2,
+              "Value": 3
+            },
+            "renameByName": {
+              "method": "Метод",
+              "model": "Модель",
+              "indicator": "Показатель",
+              "Value": "Оценка"
+            }
+          }
         }
       ]
     },
@@ -197,6 +209,16 @@
           "instant": true,
           "range": false,
           "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "renameByName": {
+              "benchmark": "method"
+            }
+          }
         }
       ]
     }

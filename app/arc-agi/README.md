@@ -3,14 +3,14 @@
 ## Запуск
 
 ```bash
-./metrics.sh run arc-agi
+./methods.sh run arc-agi
 ```
 
-Необязательный лимит задаёт число задач, например `./metrics.sh run arc-agi 3`.
+Необязательный лимит задаёт число задач, например `./methods.sh run arc-agi 3`.
 
 ## Зависимости
 
-- Python 3.12, Inspect AI 0.3.278 и llama.cpp.
+- Python 3.12, Inspect AI 0.3.278, `openai` 3.4.0 и llama.cpp.
 
 ## Реализация
 

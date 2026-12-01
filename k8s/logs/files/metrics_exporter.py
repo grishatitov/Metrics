@@ -51,7 +51,7 @@ def load_result(path, _mtime_ns, size):
         return None
     data = mapping(json.loads(path.read_text(encoding='utf-8')))
     summary = {key: value for key, value in data.items() if number(value)}
-    for key in ('model', 'results', 'n-samples', 'protocol'):
+    for key in ('model', 'results', 'groups', 'n-samples', 'protocol'):
         if key in data:
             summary[key] = data[key]
     return summary
@@ -90,8 +90,13 @@ def gather_run(run, benchmark):
         model = 'external'
 
     if benchmark in LM_EVAL:
-        data, timestamp = latest_file((run / 'lm-eval').rglob('results*.json'), lambda item: item.get('results'))
-        for task, result in mapping(data.get('results')).items():
+        data, timestamp = latest_file(
+            (run / 'lm-eval').rglob('results*.json'), lambda item: item.get('results') or item.get('groups'),
+        )
+        results = dict(mapping(data.get('results')))
+        for task, result in mapping(data.get('groups')).items():
+            results[task] = {**mapping(results.get(task)), **mapping(result)}
+        for task, result in results.items():
             rows.append(('score', task, scores(result)))
         for task, result in mapping(data.get('n-samples')).items():
             rows.append(('count', task, scores(result)))
@@ -123,6 +128,39 @@ def gather_run(run, benchmark):
     return model, timestamp, [row for row in usable if row[2]]
 
 
+def primary_scores(benchmark, rows):
+    values = {task: row for unit, task, row in rows if unit == 'score'}
+    if benchmark == 'glue':
+        # У CoLA есть MCC, у остальных подзадач — accuracy.
+        tasks = ('mnli', 'mnli_mismatch', 'mrpc', 'qnli', 'qqp', 'rte', 'sst2', 'wnli')
+        accuracies = [values.get(task, {}).get('acc,none') for task in tasks]
+        if all(number(value) for value in accuracies):
+            yield benchmark, 'Accuracy', sum(accuracies) / len(accuracies)
+        return
+    if benchmark == 'gaia-validation':
+        for row in values.values():
+            if 'accuracy' in row:
+                yield benchmark, 'Accuracy', row['accuracy']
+                break
+        return
+    selected = {
+        'mmlu': [('mmlu', 'acc,none', 'Accuracy')],
+        'gsm8k': [('gsm8k', 'exact_match,strict-match', 'PASS@1')],
+        'truthfulqa': [
+            ('truthfulqa_mc1', 'acc,none', 'Accuracy'),
+            ('truthfulqa_mc2', 'acc,none', 'Accuracy'),
+        ],
+        'human-eval': [('verify', 'accuracy', 'Pass@1')],
+        'arc-agi': [('exact_grids', 'accuracy', 'Accuracy')],
+        'felm': [('felm', 'f1_false', 'F1')],
+    }
+    for task, key, indicator in selected[benchmark]:
+        value = values.get(task, {}).get(key)
+        if number(value):
+            method = task if benchmark == 'truthfulqa' else benchmark
+            yield method, indicator, value
+
+
 def benchmarks():
     latest = {}
     for run in sorted((VOLUMES / 'app/results').iterdir()):
@@ -136,15 +174,22 @@ def benchmarks():
             latest[key] = timestamp, rows
     metrics = {'score': {}, 'count': {}}
     completed = []
+    primary = []
     for (benchmark, model), (timestamp, rows) in latest.items():
         group = {'benchmark': benchmark, 'model': model}
         completed.append((group, timestamp))
+        for method, indicator, value in primary_scores(benchmark, rows):
+            primary.append(({**group, 'method': method, 'indicator': indicator}, value))
         for unit, task, values in rows:
             for name, value in values.items():
                 metrics[unit][benchmark, model, str(task)[:150], name] = value
     keys = ('benchmark', 'model', 'task', 'indicator')
-    return ''.join(gauge(f'metrics_benchmark_{unit}', [(dict(zip(keys, key)), value) for key, value in values.items()])
-                   for unit, values in metrics.items()) + gauge('metrics_benchmark_completed_timestamp_seconds', completed)
+    return (
+        ''.join(gauge(f'metrics_benchmark_{unit}', [(dict(zip(keys, key)), value) for key, value in values.items()])
+                for unit, values in metrics.items())
+        + gauge('metrics_benchmark_completed_timestamp_seconds', completed)
+        + gauge('metrics_benchmark_primary_score', primary)
+    )
 
 
 def volumes():

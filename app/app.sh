@@ -2,21 +2,32 @@
 set -euo pipefail
 cd -- "$(dirname -- "$0")/.."
 export PATH="/opt/metrics-tools/bin:$PATH"
+readonly RUN_NAME='^[a-z0-9-]+-[0-9]{14}-[0-9]+$'
 
 usage() {
   cat <<'EOF'
-bash app/app.sh list
-bash app/app.sh start <metric> [limit]
-bash app/app.sh start example
-bash app/app.sh jobs
-bash app/app.sh status <job>
-bash app/app.sh stop <job> [lines]
-bash app/app.sh restart <job>
-bash app/app.sh logs <job> [lines]
+./methods.sh models
+./methods.sh list
+./methods.sh run <метод> [лимит]
+./methods.sh run example
+./methods.sh jobs
+./methods.sh status <имя-прогона>
+./methods.sh stop <имя-прогона> [число-строк]
+./methods.sh restart <имя-прогона>
+./methods.sh logs <имя-прогона> [число-строк]
+./methods.sh clear
 EOF
 }
 
 kube() { kubectl --context metrics -n app "$@"; }
+
+with_run_lock() (
+  local lock_dir="$HOME/.cache/metrics/methods"
+  mkdir -p -- "$lock_dir" || return
+  exec 9<"$lock_dir" || return
+  flock --exclusive 9 || return
+  "$@"
+)
 
 list() { printf '%s\n' glue mmlu gsm8k truthfulqa gaia-validation human-eval arc-agi felm; }
 
@@ -25,13 +36,13 @@ chart_for() {
     glue|mmlu|gsm8k|truthfulqa) printf '%s\n' lm-evaluation ;;
     gaia-validation|human-eval) printf '%s\n' inspect-evals ;;
     arc-agi|felm|example) printf '%s\n' "$1" ;;
-    *) echo "Неизвестная метрика: $1" >&2; return 2 ;;
+    *) echo "Неизвестный метод: $1" >&2; return 2 ;;
   esac
 }
 
 validate_job_name() {
-  if [[ ! $1 =~ ^[a-z0-9-]+-[0-9]{14}-[0-9]+$ ]]; then
-    echo 'Укажите полное имя прогона из вывода start или run.' >&2
+  if [[ ! $1 =~ $RUN_NAME ]]; then
+    echo 'Укажите полное имя прогона из вывода ./methods.sh jobs.' >&2
     return 2
   fi
 }
@@ -76,6 +87,25 @@ list_jobs() {
   kube get jobs --selector=benchmark --sort-by=.metadata.creationTimestamp
 }
 
+clear_results() {
+  local results_dir path
+  results_dir="$(pwd -P)/volumes/app/results"
+  if [[ -L volumes || -L volumes/app || -L $results_dir || ( -e $results_dir && ! -d $results_dir ) ]]; then
+    echo 'Ожидается обычный каталог volumes/app/results.' >&2
+    return 1
+  fi
+
+  kube delete jobs --selector=benchmark --cascade=foreground \
+    --ignore-not-found --wait=true --timeout=120s || return
+
+  for path in "$results_dir"/*; do
+    if [[ -d $path && ! -L $path && ${path##*/} =~ $RUN_NAME ]]; then
+      rm -rf --one-file-system -- "$path" || return
+    fi
+  done
+  echo 'Прогоны и их результаты удалены. Таблицы Grafana обновятся после сбора данных.'
+}
+
 stop() {
   local job=$1 lines=${2:-}
   validate_log_lines "$lines" || return
@@ -91,7 +121,7 @@ start() {
   local -a options=()
   chart=$(chart_for "$metric") || return
   if [[ -n $limit && ( ! $limit =~ ^[1-9][0-9]*$ || $metric == example ) ]]; then
-    echo 'Для бенчмарка limit должен быть положительным целым числом. Пример запускается без limit.' >&2
+    echo 'Лимит метода должен быть положительным целым числом. Пример запускается без лимита.' >&2
     return 2
   fi
   if [[ $metric == gaia-validation ]]; then
@@ -115,7 +145,7 @@ start() {
   if [[ $metric != example ]]; then
     printf 'Результаты: volumes/app/results/%s\n' "$job"
   fi
-  printf 'Журнал: bash app/app.sh logs %s\n' "$job"
+  printf 'Журнал: ./methods.sh logs %s\n' "$job"
 }
 
 restart() {
@@ -155,11 +185,12 @@ logs() {
 }
 
 case "${1:-help}" in
-  start) [[ $# -ge 2 && $# -le 3 ]] || { usage >&2; exit 2; }; start "$2" "${3:-}" ;;
+  start) [[ $# -ge 2 && $# -le 3 ]] || { usage >&2; exit 2; }; with_run_lock start "$2" "${3:-}" ;;
+  clear) [[ $# -eq 1 ]] || { usage >&2; exit 2; }; with_run_lock clear_results ;;
   jobs) [[ $# -eq 1 ]] || { usage >&2; exit 2; }; list_jobs ;;
   status) [[ $# -eq 2 ]] || { usage >&2; exit 2; }; status "$2" ;;
   stop) [[ $# -ge 2 && $# -le 3 ]] || { usage >&2; exit 2; }; stop "$2" "${3:-}" ;;
-  restart) [[ $# -eq 2 ]] || { usage >&2; exit 2; }; restart "$2" ;;
+  restart) [[ $# -eq 2 ]] || { usage >&2; exit 2; }; with_run_lock restart "$2" ;;
   logs) [[ $# -ge 2 && $# -le 3 ]] || { usage >&2; exit 2; }; logs "$2" "${3:-}" ;;
   list) list ;;
   help|-h|--help) usage ;;

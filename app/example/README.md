@@ -3,7 +3,7 @@
 ## Запуск
 
 ```bash
-./metrics.sh run example
+./methods.sh run example
 ```
 
 Имя пода и версия Python выводятся в журнал Job.

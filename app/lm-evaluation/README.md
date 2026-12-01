@@ -3,10 +3,10 @@
 ## Запуск
 
 ```bash
-./metrics.sh run glue
-./metrics.sh run mmlu
-./metrics.sh run gsm8k
-./metrics.sh run truthfulqa
+./methods.sh run glue
+./methods.sh run mmlu
+./methods.sh run gsm8k
+./methods.sh run truthfulqa
 ```
 
 Для GLUE и MMLU необязательный лимит применяется к каждой подзадаче.

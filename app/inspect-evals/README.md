@@ -3,22 +3,30 @@
 ## Запуск
 
 ```bash
-./metrics.sh run gaia-validation
-./metrics.sh run human-eval
+./methods.sh run gaia-validation
+./methods.sh run human-eval
 ```
 
-Для GAIA примите условия доступа к [датасету](https://huggingface.co/datasets/gaia-benchmark/GAIA) и сохраните токен чтения в Kubernetes Secret.
+Для GAIA примите условия доступа к [датасету](https://huggingface.co/datasets/gaia-benchmark/GAIA). Скопируйте команду, замените `ВСТАВЬТЕ_ТОКЕН` на токен чтения Hugging Face и выполните её в терминале.
 
 ```bash
-read -rs -p 'HF token: ' HF_TOKEN
-echo
-printf '%s' "$HF_TOKEN" | kubectl --context metrics -n app create secret generic gaia-token \
-  --from-file=HF_TOKEN=/dev/stdin --dry-run=client -o yaml | kubectl --context metrics apply -f -
-unset HF_TOKEN
+kubectl --context metrics -n app create secret generic gaia-token --from-literal=HF_TOKEN=ВСТАВЬТЕ_ТОКЕН
 ```
+
+При `401 Unauthorized` проверьте доступ к файлам датасета в аккаунте, выпустившем токен. Для fine-grained токена разрешите чтение gated-репозиториев, к которым у аккаунта есть доступ. Если токен заменён, обновите `gaia-token` и создайте новый прогон.
+
+GAIA делает до двух повторов при ошибке запроса к модели. Тайм-аут запроса — 180 секунд. При `HTTP 500` подробности ошибки ищите в журнале llama.cpp:
+
+```bash
+kubectl --context metrics -n llm logs deployment/llama -c llama --since=30m
+```
+
+При отправке запросов GAIA объединяет системные инструкции в одно начальное сообщение, как требует шаблон Qwen3.5.
+
+В случае сетевых проблем в логах теста GAIA попробуйте прогнать его повторно через VPN.
 
 ## Зависимости
 
 - Python 3.12, Inspect AI 0.3.278, Inspect Evals 0.26.0, Inspect K8s Sandbox 0.14.0 и Helm 3.19.0 в образе запуска.
-- llama.cpp для инференса, SearXNG и HTTPX для поиска в GAIA.
+- llama.cpp и `openai` 3.4.0 для инференса, SearXNG и HTTPX для поиска в GAIA.
 - Bash, Poppler, unzip, NumPy, openpyxl, pandas, Pillow, python-docx и SymPy в образе песочницы.

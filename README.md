@@ -60,14 +60,15 @@
 | Открыть локальный HTTPS | `./cluster.sh ports open` |
 | Закрыть HTTPS | `./cluster.sh ports close` |
 | Удалить профиль с подтверждением, сохранив `volumes/` | `./cluster.sh delete` |
-| Показать модели | `./metrics.sh models` |
-| Показать метрики | `./metrics.sh list` |
-| Показать список прогонов и их состояние | `./metrics.sh jobs` |
-| Запустить метрику | `./metrics.sh run <метрика> [лимит]` |
-| Показать состояние прогона | `./metrics.sh status <имя-прогона>` |
-| Показать журнал | `./metrics.sh logs <имя-прогона> [число-строк]` |
-| Вывести журнал и остановить прогон | `./metrics.sh stop <имя-прогона> [число-строк]` |
-| Запустить прогон заново | `./metrics.sh restart <имя-прогона>` |
+| Показать модели | `./methods.sh models` |
+| Показать методы оценки | `./methods.sh list` |
+| Показать список прогонов и их состояние | `./methods.sh jobs` |
+| Запустить метод оценки | `./methods.sh run <метод> [лимит]` |
+| Показать состояние прогона | `./methods.sh status <имя-прогона>` |
+| Показать журнал | `./methods.sh logs <имя-прогона> [число-строк]` |
+| Вывести журнал и остановить прогон | `./methods.sh stop <имя-прогона> [число-строк]` |
+| Запустить прогон заново | `./methods.sh restart <имя-прогона>` |
+| Удалить все прогоны и их результаты | `./methods.sh clear` |
 
 ## Веб-интерфейсы
 
@@ -79,14 +80,14 @@
 | Jaeger | [https://metrics-jaeger.local:8443/](https://metrics-jaeger.local:8443/) |
 | Grafana | [https://metrics-grafana.local:8443/](https://metrics-grafana.local:8443/) |
 | Нагрузка стенда и llama.cpp | [Metrics overview](https://metrics-grafana.local:8443/d/metrics-overview/metrics-overview) |
-| Результаты бенчмарков | [Metrics benchmarks](https://metrics-grafana.local:8443/d/metrics-benchmarks/metrics-benchmarks) |
+| Результаты методов оценки | [Metrics benchmarks](https://metrics-grafana.local:8443/d/metrics-benchmarks/metrics-benchmarks) |
 
 Логин Grafana — `admin`. Получение пароля описано в [документации мониторинга](k8s/logs/README.md).
 
 ## Документация
 
 - [Архитектура стенда](<Архитектура стенда.jpg>)
-- [Метрики и примеры запуска](app/README.md)
+- [Методы оценки и примеры запуска](app/README.md)
 - [GPU и llama.cpp](k8s/gpu/README.md)
 - [Ansible и диагностика запуска](ansible/README.md)
 - [Ресурсы Terraform](terraform/README.md) и [Helm-чарты](k8s/README.md)

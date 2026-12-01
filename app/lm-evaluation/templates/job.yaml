@@ -41,7 +41,13 @@ spec:
           args:
             - |
               set -o pipefail
-              model=$(curl --fail --silent --show-error --max-time 30 "$LLAMA_URL/v1/models" | jq -ce '.data[0] | select(.id | type == "string" and length > 0)')
+              if ! models=$(curl --fail --silent --show-error --connect-timeout 5 --max-time 10 \
+                --retry 24 --retry-all-errors --retry-delay 5 --retry-max-time 120 \
+                "$LLAMA_URL/v1/models"); then
+                echo "Сервис llama.cpp недоступен по адресу $LLAMA_URL. Проверьте deployment/llama и endpointslice в namespace llm." >&2
+                exit 1
+              fi
+              model=$(jq -ce '.data[0] | select(.id | type == "string" and length > 0)' <<< "$models")
               model_id=$(jq -r '.id' <<< "$model")
               jq -n --arg metric "$METRIC" --arg limit "$LIMIT" --argjson model "$model" \
                 '{metric:$metric,limit:($limit | if . == "" then null else tonumber end),model:$model}' > /output/run.json.tmp
