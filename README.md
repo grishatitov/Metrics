@@ -52,7 +52,7 @@
 | --- | --- |
 | Развернуть или обновить стенд | `./cluster.sh up` |
 | Развернуть новый профиль на CPU | `TF_VAR_gpu=false ./cluster.sh up` |
-| Выбрать модель | `METRICS_MODEL=Qwen3.5-2B ./cluster.sh up` |
+| Выбрать модель | `METRICS_MODEL=Llama-3.2-3B-Instruct ./cluster.sh up` |
 | Запустить профиль | `./cluster.sh start` |
 | Остановить профиль | `./cluster.sh stop` |
 | Перезапустить профиль | `./cluster.sh restart` |
