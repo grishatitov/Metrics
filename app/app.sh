@@ -2,6 +2,7 @@
 set -euo pipefail
 cd -- "$(dirname -- "$0")/.."
 export PATH="/opt/metrics-tools/bin:$PATH"
+readonly METHOD_CATALOG=app/methods.yml
 readonly RUN_NAME='^[a-z0-9-]+-[0-9]{14}-[0-9]+$'
 
 usage() {
@@ -31,18 +32,17 @@ with_run_lock() (
 )
 
 list() {
-  printf '%s\n' glue mmlu gsm8k truthfulqa gaia-validation human-eval arc-agi felm \
-    semantic-entropy reasoner-rank
+  awk '$1 ~ /^[a-z0-9-]+:$/ && $1 != "example:" {sub(/:$/, "", $1); print $1}' "$METHOD_CATALOG"
 }
 
 chart_for() {
-  case "$1" in
-    glue|mmlu|gsm8k|truthfulqa) printf '%s\n' lm-evaluation ;;
-    gaia-validation|human-eval) printf '%s\n' inspect-evals ;;
-    arc-agi|felm|example|reasoner-rank) printf '%s\n' "$1" ;;
-    semantic-entropy) printf '%s\n' sematic-entropy ;;
-    *) echo "Неизвестный метод: $1" >&2; return 2 ;;
-  esac
+  local chart
+  chart=$(awk -v method="$1" '$1 == method ":" {print $2; exit}' "$METHOD_CATALOG") || return
+  if [[ -z $chart ]]; then
+    echo "Неизвестный метод: $1" >&2
+    return 2
+  fi
+  printf '%s\n' "$chart"
 }
 
 validate_job_name() {

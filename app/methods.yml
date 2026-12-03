@@ -1,0 +1,11 @@
+glue: lm-evaluation
+mmlu: lm-evaluation
+gsm8k: lm-evaluation
+truthfulqa: lm-evaluation
+gaia-validation: inspect-evals
+human-eval: inspect-evals
+arc-agi: arc-agi
+felm: felm
+semantic-entropy: sematic-entropy
+reasoner-rank: reasoner-rank
+example: example

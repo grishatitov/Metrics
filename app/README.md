@@ -2,6 +2,8 @@
 
 Из корня проекта в Ubuntu выполните `./cluster.sh up`, затем запустите нужную оценку через `./methods.sh run`. Job создаётся в namespace `app` на узле `apps`, а при выборе GPU для Semantic Entropy или ReasonerRank — на `llms`. Результаты оценок сохраняются в `volumes/app/results/<имя-прогона>`.
 
+Соответствие команд каталогам приложений с Helm-чартами задано в [methods.yml](methods.yml).
+
 ## Команды
 
 | Действие | Команда |
