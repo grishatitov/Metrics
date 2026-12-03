@@ -1,0 +1,91 @@
+{{- if ne .Values.metric "semantic-entropy" }}
+{{- fail "Доступна задача semantic-entropy" }}
+{{- end }}
+{{- if not (has .Values.auxDevice (list "cpu" "gpu")) }}
+{{- fail "auxDevice должен быть cpu или gpu" }}
+{{- end }}
+{{- $gpu := eq .Values.auxDevice "gpu" }}
+{{- $wsl := and $gpu .Values.wslGPU }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}
+  labels: { benchmark: semantic-entropy }
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 604800
+  template:
+    metadata:
+      labels: { benchmark: semantic-entropy }
+    spec:
+      nodeSelector: { platform.node: {{ ternary "llms" "apps" $gpu }} }
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        {{- if not $wsl }}
+        seccompProfile: { type: RuntimeDefault }
+        {{- end }}
+      containers:
+        - name: evaluate
+          image: {{ ternary .Values.gpuImage .Values.image $gpu | quote }}
+          imagePullPolicy: Never
+          securityContext:
+            readOnlyRootFilesystem: true
+            {{- if $wsl }}
+            privileged: true
+            {{- else }}
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+            {{- end }}
+          command: ["python", "/app/runner.py"]
+          env:
+            - { name: LIMIT, value: {{ .Values.limit | quote }} }
+            - { name: METRICS_AUX_DEVICE, value: {{ .Values.auxDevice | quote }} }
+            - { name: LLAMA_URL, value: {{ .Values.llamaURL | quote }} }
+            {{- if $wsl }}
+            - { name: NVIDIA_VISIBLE_DEVICES, value: "void" }
+            - { name: LD_LIBRARY_PATH, value: "/usr/lib/wsl/lib:/usr/local/nvidia/lib64:/usr/local/nvidia/lib" }
+            {{- end }}
+            - { name: HOME, value: /tmp }
+            - { name: OMP_NUM_THREADS, value: "2" }
+            - { name: HF_HOME, value: /cache/huggingface }
+          resources:
+            requests: { cpu: 500m, memory: 512Mi }
+            limits:
+              cpu: "5"
+              memory: 8Gi
+              {{- if and $gpu (not $wsl) }}
+              nvidia.com/gpu: 1
+              {{- end }}
+          volumeMounts:
+            - { name: work, mountPath: /tmp }
+            - { name: results, mountPath: /output, subPath: {{ .Release.Name | quote }} }
+            - { name: cache, mountPath: /cache }
+            {{- if $wsl }}
+            - { name: wsl-dxg, mountPath: /dev/dxg }
+            - { name: wsl-driver, mountPath: /usr/lib/wsl, readOnly: true }
+            {{- end }}
+      volumes:
+        - name: work
+          emptyDir: { sizeLimit: 2Gi }
+        - name: results
+          {{- if $gpu }}
+          hostPath: { path: /volumes/app/results, type: Directory }
+          {{- else }}
+          persistentVolumeClaim: { claimName: metric-results }
+          {{- end }}
+        - name: cache
+          {{- if $gpu }}
+          hostPath: { path: /volumes/app/cache, type: Directory }
+          {{- else }}
+          persistentVolumeClaim: { claimName: metric-cache }
+          {{- end }}
+        {{- if $wsl }}
+        - name: wsl-dxg
+          hostPath: { path: /dev/dxg, type: CharDevice }
+        - name: wsl-driver
+          hostPath: { path: /opt/metrics-wsl/driver, type: Directory }
+        {{- end }}

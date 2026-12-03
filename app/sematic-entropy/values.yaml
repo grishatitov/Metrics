@@ -1,0 +1,7 @@
+metric: semantic-entropy
+image: metrics-semantic-entropy:local
+gpuImage: metrics-semantic-entropy:cuda
+auxDevice: cpu
+wslGPU: false
+llamaURL: http://llama.llm.svc.cluster.local:8080
+limit: ""

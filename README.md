@@ -17,7 +17,7 @@
 | Узел | `platform.node` | CPU | RAM | Бюджет диска | VRAM | Назначение |
 | --- | --- | ---: | ---: | ---: | ---: | --- |
 | `metrics` | `core` | 2 | 10 ГиБ | 50 ГиБ | 0 | Управление кластером, Ingress, мониторинг и SearXNG |
-| `metrics-m02` | `llms` | 4 | 20 ГиБ | 200 ГиБ | 4096 МиБ | llama.cpp |
+| `metrics-m02` | `llms` | 4 | 20 ГиБ | 200 ГиБ | 4096 МиБ | llama.cpp и задания оценки в режиме GPU |
 | `metrics-m03` | `apps` | 6 | 10 ГиБ | 200 ГиБ | 0 | Задания оценки |
 
 Настройки узлов заданы в [`terraform/variables.tf`](terraform/variables.tf). Диск Docker общий для трёх узлов.
@@ -31,7 +31,7 @@
 | `llm` | `llms` | llama.cpp | `http://llama.llm.svc.cluster.local:8080/v1` |
 | `gpu` | `llms` | NVIDIA Device Plugin в обычном Linux | — |
 | `web` | `core` | Метапоиск SearXNG | `http://searxng.web.svc.cluster.local:8080` |
-| `app` | `apps` | LM Evaluation Harness, Inspect Evals, ARC-AGI, FELM и пример пользовательского приложения | — |
+| `app` | `apps`, `llms` для заданий с GPU | LM Evaluation Harness, Inspect Evals, ARC-AGI, FELM, Semantic Entropy, ReasonerRank и пример пользовательского приложения | — |
 | `app-sandbox` | `apps` | Изолированные поды для GAIA и HumanEval | — |
 
 ## Запуск
@@ -64,6 +64,7 @@
 | Показать методы оценки | `./methods.sh list` |
 | Показать список прогонов и их состояние | `./methods.sh jobs` |
 | Запустить метод оценки | `./methods.sh run <метод> [лимит]` |
+| Выбрать устройство для Semantic Entropy или ReasonerRank | `./methods.sh run <метод> [лимит] [cpu\|gpu]` |
 | Показать состояние прогона | `./methods.sh status <имя-прогона>` |
 | Показать журнал | `./methods.sh logs <имя-прогона> [число-строк]` |
 | Вывести журнал и остановить прогон | `./methods.sh stop <имя-прогона> [число-строк]` |

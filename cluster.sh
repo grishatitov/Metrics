@@ -33,6 +33,13 @@ tf() { terraform -chdir=terraform "$@"; }
 run_ansible() (
   local playbook=$1
   shift
+  export ANSIBLE_LOCAL_TEMP="${ANSIBLE_LOCAL_TEMP:-/tmp}"
+  export ANSIBLE_REMOTE_TMP="${ANSIBLE_REMOTE_TMP:-${ANSIBLE_REMOTE_TEMP:-/tmp}}"
+  if [[ ! -w $ANSIBLE_LOCAL_TEMP || ! -w $ANSIBLE_REMOTE_TMP ]]; then
+    printf 'Ansible не может писать во временные каталоги: %s и %s. Проверьте режим монтирования и свободное место.\n' \
+      "$ANSIBLE_LOCAL_TEMP" "$ANSIBLE_REMOTE_TMP" >&2
+    return 1
+  fi
   # Ansible при старте вызывает getcwd(). Запускаем его из каталога Linux.
   cd /
   exec ansible-playbook -i "$PROJECT_DIR/ansible/inventory.ini" \
@@ -61,6 +68,16 @@ up() {
     return 1
   fi
   local sudo_exe sudo_version
+  local buildx_dir="${BUILDX_CONFIG:-${DOCKER_CONFIG:-$HOME/.docker}/buildx}/activity"
+  # Проверяем ближайший существующий каталог, в том числе при первом запуске.
+  while [[ ! -e $buildx_dir && ! -L $buildx_dir ]]; do
+    buildx_dir=$(dirname -- "$buildx_dir")
+  done
+  if [[ ! -d $buildx_dir || ! -w $buildx_dir ]]; then
+    printf 'Docker Buildx не может писать в %s. Проверьте режим монтирования Ubuntu и свободное место на диске Windows.\n' \
+      "$buildx_dir" >&2
+    return 1
+  fi
   sudo_exe=$(command -v sudo)
   sudo_version=$("$sudo_exe" --version 2>&1)
   local -a packages=() become=()

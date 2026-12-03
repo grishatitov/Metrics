@@ -1,0 +1,8 @@
+metric: reasoner-rank
+image: metrics-reasoner-rank:local
+gpuImage: metrics-reasoner-rank:cuda
+auxDevice: cpu
+wslGPU: false
+llamaURL: http://llama.llm.svc.cluster.local:8080
+limit: ""
+modelCatalog: ""

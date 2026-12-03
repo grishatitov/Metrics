@@ -11,6 +11,8 @@
     - { project: inspect-evals, target: sandbox, image: "metrics-inspect-sandbox:local" }
     - { project: arc-agi, image: "metrics-arc-agi:local" }
     - { project: felm, image: "metrics-felm:local" }
+    - { project: sematic-entropy, image: "metrics-semantic-entropy:local" }
+    - { project: reasoner-rank, image: "metrics-reasoner-rank:local" }
     - { project: example, image: "metrics-python-example:local" }
 
 - name: Загрузить образы в Minikube

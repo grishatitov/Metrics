@@ -7,6 +7,14 @@ nvidia-device-plugin:
   nodeSelector:
     platform.node: llms
   config:
-    map: {}
+    default: shared
+    map:
+      shared: |-
+        version: v1
+        sharing:
+          timeSlicing:
+            resources:
+              - name: nvidia.com/gpu
+                replicas: 2
   tolerations:
     - operator: Exists

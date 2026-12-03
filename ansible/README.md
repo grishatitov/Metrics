@@ -8,6 +8,8 @@
 
 Обе playbook запускает `./cluster.sh up`. Terraform между ними выделяет ресурсы и передаёт в playbook имена узлов и режим GPU. Бинарники находятся в `/opt/metrics-tools/bin`, этот путь добавляют оба скрипта.
 
+`up` загружает образы оценки и песочницы командой `minikube image load`. CUDA-образ подготавливается при запуске соответствующего метода с `gpu`.
+
 В Ubuntu роль устанавливает Docker и добавляет пользователя в группу `docker`. При первом добавлении начните новую сессию. В WSL2 используется Docker Desktop с WSL integration. Для режима GPU сначала настройте NVIDIA на хосте.
 
 ## Требования к запуску
@@ -19,3 +21,15 @@
 При первом развёртывании без флагов используется Qwen3.5-4B Q4_K_M. Повторный запуск сохраняет параметр GPU профиля Terraform и модель, если она есть в каталоге. Для модели, исключённой из каталога, выбирается Qwen3.5-4B. В WSL2 Ansible подготавливает драйвер GPU на `metrics-m02` и запускает llama.cpp как под на этом узле. Перед вызовом `METRICS_MODEL=Llama-3.2-3B-Instruct bash cluster.sh up` дождитесь завершения текущих прогонов.
 
 На Ubuntu с `sudo-rs` скрипт для привилегированных задач Ansible выбирает `/usr/bin/sudo.ws` и при необходимости устанавливает пакет `sudo`. Пароль учётной записи Ubuntu вводится в терминале. Системный выбор `sudo` скрипт не переключает.
+
+## Ошибка Read-only file system в WSL2
+
+`cluster.sh up` использует `/tmp` для временных файлов Ansible. Docker Buildx хранит состояние в `~/.docker/buildx` по умолчанию. Если запись в этот каталог недоступна, `up` останавливается перед развёртыванием.
+
+```bash
+findmnt -T "$HOME" -no TARGET,SOURCE,OPTIONS
+findmnt -T "$HOME/.docker/buildx/activity" -no TARGET,SOURCE,OPTIONS
+df -h "$HOME" /tmp /mnt/c
+```
+
+Если диск Windows заполнен, освободите место. Сохраните работу в WSL, закройте Docker Desktop, выполните `wsl --shutdown` в PowerShell и снова запустите Docker Desktop и Ubuntu. Если в выводе `findmnt` по-прежнему есть опция `ro`, проверьте диск дистрибутива по инструкции Microsoft. [Восстановление диска WSL](https://learn.microsoft.com/en-us/windows/wsl/disk-space#read-only-fallback-error)

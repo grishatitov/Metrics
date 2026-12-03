@@ -1,0 +1,5 @@
+apiVersion: v2
+name: semantic-entropy
+description: Дискретная семантическая энтропия на TruthfulQA
+type: application
+version: 0.1.0

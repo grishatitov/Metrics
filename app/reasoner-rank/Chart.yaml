@@ -1,0 +1,5 @@
+apiVersion: v2
+name: reasoner-rank
+description: ReasonerRank на GSM8K
+type: application
+version: 0.1.0

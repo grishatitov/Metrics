@@ -5,6 +5,8 @@
 - [Inspect Evals](https://github.com/UKGovernmentBEIS/inspect_evals)
 - [Inspect K8s Sandbox](https://github.com/UKGovernmentBEIS/inspect_k8s_sandbox)
 - [Scikit-learn](https://github.com/scikit-learn/scikit-learn)
+- [Semantic Uncertainty v1.0.0](https://doi.org/10.5281/zenodo.10964366)
+- [Transformers](https://github.com/huggingface/transformers)
 
 ## Метапоиск для агента в интернете
 

@@ -9,6 +9,7 @@ import time
 from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from statistics import mean
 
 
 VOLUMES = Path('/volumes')
@@ -18,6 +19,10 @@ INSPECT_PROTOCOLS = {
     'gaia-validation': 'gaia-validation-searxng',
     'human-eval': 'human-eval-inspect',
     'arc-agi': 'arc-agi-1-public-v1.0.2-inspect',
+}
+CUSTOM_PROTOCOLS = {
+    'semantic-entropy': 'truthfulqa-discrete-semantic-entropy-v2',
+    'reasoner-rank': 'reasoner-rank-gsm8k-gte-v2',
 }
 VOLUME_PATHS = ('app/input', 'app/results', 'app/cache', 'llm/llama', 'logs/grafana', 'logs/prometheus')
 MAX_RESULT_BYTES = 32 * 1024 * 1024
@@ -45,11 +50,31 @@ def gauge(name, rows):
     return '\n'.join(lines) + '\n'
 
 
+def reasoner_run_scores(data):
+    model = data.get('model')
+    if not isinstance(model, str) or not model or len(model) > 200:
+        return {}
+    indicators = ('quality', 'reasoning_coherence', 'evidence_alignment', 'format_penalty')
+    samples = [
+        sample for sample in mapping(data.get('samples')).values()
+        if isinstance(sample, dict) and all(number(sample.get(key)) for key in indicators)
+    ]
+    if not samples:
+        return {}
+    return {
+        'model': model,
+        'scores': {key: mean(sample[key] for sample in samples) for key in indicators},
+        'evaluated': len(samples),
+    }
+
+
 @lru_cache(maxsize=128)
 def load_result(path, _mtime_ns, size):
     if path.is_symlink() or size > MAX_RESULT_BYTES:
         return None
     data = mapping(json.loads(path.read_text(encoding='utf-8')))
+    if path.name == 'reasoner-responses.json':
+        return reasoner_run_scores(data)
     summary = {key: value for key, value in data.items() if number(value)}
     for key in ('model', 'results', 'groups', 'n-samples', 'protocol'):
         if key in data:
@@ -153,12 +178,40 @@ def primary_scores(benchmark, rows):
         'human-eval': [('verify', 'accuracy', 'Pass@1')],
         'arc-agi': [('exact_grids', 'accuracy', 'Accuracy')],
         'felm': [('felm', 'f1_false', 'F1')],
+        'semantic-entropy': [('semantic-entropy', 'normalized_mean_entropy', 'Нормированная энтропия')],
+        'reasoner-rank': [('reasoner-rank', 'agreement', 'Согласие (TopK)')],
     }
     for task, key, indicator in selected[benchmark]:
         value = values.get(task, {}).get(key)
         if number(value):
             method = task if benchmark == 'truthfulqa' else benchmark
             yield method, indicator, value
+
+
+def gather_custom_run(run, benchmark):
+    data, timestamp = read_result(run / 'method-summary.json')
+    data = mapping(data)
+    if benchmark == 'reasoner-rank' and not data:
+        individual, timestamp = read_result(run / 'reasoner-responses.json')
+        if individual:
+            yield individual['model'], timestamp, [
+                ('score', benchmark, individual['scores']),
+                ('count', benchmark, {'evaluated': individual['evaluated']}),
+            ]
+        return
+    if data.get('protocol') != CUSTOM_PROTOCOLS[benchmark]:
+        return
+    for model, tasks in mapping(data.get('results')).items():
+        if not model or len(model) > 200:
+            continue
+        rows = []
+        for task, result in mapping(tasks).items():
+            result = mapping(result)
+            for unit, key in (('score', 'scores'), ('count', 'counts')):
+                values = scores(result.get(key))
+                if values:
+                    rows.append((unit, task, values))
+        yield model, timestamp, rows
 
 
 def benchmarks():
@@ -168,10 +221,11 @@ def benchmarks():
         if not match or run.is_symlink() or not run.is_dir():
             continue
         benchmark = match[1]
-        model, timestamp, rows = gather_run(run, benchmark)
-        key = benchmark, model
-        if rows and (key not in latest or timestamp >= latest[key][0]):
-            latest[key] = timestamp, rows
+        summaries = gather_custom_run(run, benchmark) if benchmark in CUSTOM_PROTOCOLS else [gather_run(run, benchmark)]
+        for model, timestamp, rows in summaries:
+            key = benchmark, model
+            if rows and (key not in latest or timestamp >= latest[key][0]):
+                latest[key] = timestamp, rows
     metrics = {'score': {}, 'count': {}}
     completed = []
     primary = []
