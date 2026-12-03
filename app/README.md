@@ -6,7 +6,7 @@
 
 | Действие | Команда |
 | --- | --- |
-| Показать модели | `./methods.sh models` |
+| Показать модели | `./models.sh list` |
 | Показать методы оценки | `./methods.sh list` |
 | Запустить оценку | `./methods.sh run <метод> [лимит]` |
 | Выбрать устройство для Semantic Entropy или ReasonerRank | `./methods.sh run <метод> [лимит] [cpu\|gpu]` |

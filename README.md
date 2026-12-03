@@ -44,7 +44,9 @@
 ./cluster.sh up
 ```
 
-Модель по умолчанию — Qwen3.5-4B Q4_K_M. Файлы моделей и результаты хранятся в [volumes/](volumes/README.md).
+При первом запуске Ansible скачивает все модели из каталога, а llama.cpp запускает Qwen3.5-4B Q4_K_M. Файлы моделей и результаты хранятся в [volumes/](volumes/README.md).
+
+llama.cpp поддерживает только 1 активную модель.
 
 ## Команды
 
@@ -52,7 +54,10 @@
 | --- | --- |
 | Развернуть или обновить стенд | `./cluster.sh up` |
 | Развернуть новый профиль на CPU | `TF_VAR_gpu=false ./cluster.sh up` |
-| Выбрать модель | `METRICS_MODEL=Llama-3.2-3B-Instruct ./cluster.sh up` |
+| Показать каталог моделей | `./models.sh list` |
+| Запустить или переключить модель | `./models.sh run <модель>` |
+| Остановить активную модель | `./models.sh stop` |
+| Показать выбранную модель и готовность llama.cpp | `./models.sh status` |
 | Запустить профиль | `./cluster.sh start` |
 | Остановить профиль | `./cluster.sh stop` |
 | Перезапустить профиль | `./cluster.sh restart` |
@@ -60,7 +65,6 @@
 | Открыть локальный HTTPS | `./cluster.sh ports open` |
 | Закрыть HTTPS | `./cluster.sh ports close` |
 | Удалить профиль с подтверждением, сохранив `volumes/` | `./cluster.sh delete` |
-| Показать модели | `./methods.sh models` |
 | Показать методы оценки | `./methods.sh list` |
 | Показать список прогонов и их состояние | `./methods.sh jobs` |
 | Запустить метод оценки | `./methods.sh run <метод> [лимит]` |

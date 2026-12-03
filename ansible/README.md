@@ -18,7 +18,7 @@
 
 Выделите Docker 12 логических CPU и минимум 40 ГиБ памяти с запасом на Docker и ОС. Бюджеты диска и ограничения драйвера указаны в [terraform/README.md](../terraform/README.md). Для запуска на NVIDIA нужны драйвер и доступ к GPU в Docker. Для обычной Ubuntu используется [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html).
 
-При первом развёртывании без флагов используется Qwen3.5-4B Q4_K_M. Повторный запуск сохраняет параметр GPU профиля Terraform и модель, если она есть в каталоге. Для модели, исключённой из каталога, выбирается Qwen3.5-4B. В WSL2 Ansible подготавливает драйвер GPU на `metrics-m02` и запускает llama.cpp как под на этом узле. Перед вызовом `METRICS_MODEL=Llama-3.2-3B-Instruct bash cluster.sh up` дождитесь завершения текущих прогонов.
+Ansible скачивает модели из `k8s/llm/models.yaml` в `volumes/llm/llama`. При первом развёртывании запускается Qwen3.5-4B Q4_K_M. Повторный запуск сохраняет режим GPU, выбранную модель и состояние запуска llama.cpp. Если установленную модель убрали из каталога, выбирается Qwen3.5-4B. В WSL2 Ansible подготавливает драйвер GPU на `metrics-m02`. Для переключения модели используйте `./models.sh run`.
 
 На Ubuntu с `sudo-rs` скрипт для привилегированных задач Ansible выбирает `/usr/bin/sudo.ws` и при необходимости устанавливает пакет `sudo`. Пароль учётной записи Ubuntu вводится в терминале. Системный выбор `sudo` скрипт не переключает.
 

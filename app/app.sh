@@ -6,7 +6,7 @@ readonly RUN_NAME='^[a-z0-9-]+-[0-9]{14}-[0-9]+$'
 
 usage() {
   cat <<'EOF'
-./methods.sh models
+./models.sh list
 ./methods.sh list
 ./methods.sh run <метод> [лимит]
 ./methods.sh run <semantic-entropy|reasoner-rank> [лимит] [cpu|gpu]

@@ -6,7 +6,7 @@ kind: Deployment
 metadata:
   name: llama
 spec:
-  replicas: 1
+  replicas: {{ $llama.replicas }}
   strategy:
     type: Recreate
   selector:
@@ -22,20 +22,6 @@ spec:
       {{- if $wsl }}
       automountServiceAccountToken: false
       {{- end }}
-      initContainers:
-        - name: download-model
-          image: curlimages/curl:8.12.1
-          command: ["/bin/sh", "-ec"]
-          args:
-            - |
-              if [ ! -s "/models/{{ $model }}" ]; then
-                curl --fail --location --retry 5 \
-                  "https://huggingface.co/{{ $llama.model.repository }}/resolve/main/{{ $model }}?download=true" \
-                  --output "/models/{{ $model }}.partial"
-                mv "/models/{{ $model }}.partial" "/models/{{ $model }}"
-              fi
-          volumeMounts:
-            - { name: models, mountPath: /models }
       containers:
         - name: llama
           image: "{{ $llama.image.repository }}:{{ $llama.gpu.enabled | ternary $llama.gpu.imageTag $llama.image.tag }}"
@@ -115,7 +101,7 @@ spec:
             httpGet: { path: "{{ $llama.apiPrefix }}/health", port: http }
             periodSeconds: 20
           volumeMounts:
-            - { name: models, mountPath: /models }
+            - { name: models, mountPath: /models, readOnly: true }
             {{- if $wsl }}
             - { name: wsl-dxg, mountPath: /dev/dxg }
             - { name: wsl-driver, mountPath: /usr/lib/wsl, readOnly: true }

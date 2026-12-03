@@ -1,9 +1,9 @@
 llama:
+  replicas: 1
   image:
     repository: ghcr.io/ggml-org/llama.cpp
     tag: server
   model:
-    repository: unsloth/Qwen3.5-4B-GGUF
     name: Qwen3.5-4B
     quantization: Q4_K_M
   storage: 40Gi
