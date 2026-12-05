@@ -1,4 +1,5 @@
 import json
+import os
 import re
 from pathlib import Path
 
@@ -65,6 +66,8 @@ def arc_agi():
 
 @solver
 def solve_grids():
+    temperature = float(os.environ.get("METRICS_TEMPERATURE") or 0.7)
+
     async def solve(state, _generate):
         problem = json.loads(state.input_text)
         model = get_model()
@@ -80,7 +83,7 @@ def solve_grids():
             attempts = []
             for trial in range(ARC_TRIALS):
                 output = await model.generate(
-                    prompt, config=GenerateConfig(max_tokens=2048, temperature=0.7, seed=1234 + trial)
+                    prompt, config=GenerateConfig(max_tokens=2048, temperature=temperature, seed=1234 + trial)
                 )
                 attempts.append(parse_grid(output.completion))
             predictions.append(attempts)

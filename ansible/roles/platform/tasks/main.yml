@@ -33,7 +33,7 @@
     path: "{{ platform_root }}/volumes/{{ item.path }}"
     state: directory
     mode: "{{ '0755' if item.path == 'app/input' else '0777' }}"
-  loop: "{{ platform_foundation.volumes }}"
+  loop: "{{ platform_foundation.volumes + [{'path': 'app/experiments'}] }}"
 
 - name: Проверить сохранённые модели GGUF
   ansible.builtin.stat:

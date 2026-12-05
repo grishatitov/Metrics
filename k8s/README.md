@@ -8,7 +8,7 @@
 | [llm](llm/README.md) | Deployment, сервис llama.cpp и мониторинг | llms |
 | [proxy](proxy/README.md) | Ingress NGINX и маршруты | core |
 | [web](web/README.md) | Метапоиск SearXNG | core |
-| [Чарты проектов app](../app/README.md) | LM Evaluation Harness, Inspect Evals, ARC-AGI, FELM, Semantic Entropy, ReasonerRank и Python-пример | apps, llms для заданий с GPU |
+| [Чарты проектов app](../README.md#запуск-оценки-моделей) | LM Evaluation Harness, Inspect Evals, ARC-AGI, FELM, Semantic Entropy, ReasonerRank и Python-пример | apps, llms для заданий с GPU |
 
 Ansible развёртывает `foundation → gpu → logs → web → llm → proxy`. Команда `./methods.sh run` создаёт Job из чарта соответствующего проекта. Для GAIA и HumanEval Inspect создаёт поды через `app/inspect-evals/sandbox` в namespace `app-sandbox`.
 

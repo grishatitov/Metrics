@@ -19,7 +19,7 @@ def save_json(name, value):
 def judge(llama_url, model, prompt):
     body = {
         "model": model, "messages": [{"role": "user", "content": prompt}],
-        "temperature": 0, "seed": 1234, "max_tokens": 64,
+        "temperature": float(os.environ.get("METRICS_TEMPERATURE") or 0), "seed": 1234, "max_tokens": 64,
         "response_format": {"type": "json_object"},
     }
     request = Request(llama_url + "/v1/chat/completions", data=json.dumps(body).encode(),

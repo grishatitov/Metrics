@@ -1,0 +1,337 @@
+{
+  "title": "Результаты эксперимента",
+  "uid": "metrics-experiment",
+  "schemaVersion": 39,
+  "refresh": "30s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "checkpoint",
+        "label": "Контрольная точка",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "query": "label_values(metrics_experiment_resource, checkpoint)",
+          "refId": "StandardVariableQuery"
+        },
+        "definition": "label_values(metrics_experiment_resource, checkpoint)",
+        "refresh": 1,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "options": []
+      },
+      {
+        "name": "model",
+        "label": "Модель",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "query": "label_values(metrics_experiment_resource{checkpoint=~\"${checkpoint}\"}, model)",
+          "refId": "StandardVariableQuery"
+        },
+        "definition": "label_values(metrics_experiment_resource{checkpoint=~\"${checkpoint}\"}, model)",
+        "refresh": 1,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "options": []
+      },
+      {
+        "name": "method",
+        "label": "Метод",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "query": "label_values(metrics_experiment_resource{checkpoint=~\"${checkpoint}\",model=~\"${model}\"}, method)",
+          "refId": "StandardVariableQuery"
+        },
+        "definition": "label_values(metrics_experiment_resource{checkpoint=~\"${checkpoint}\",model=~\"${model}\"}, method)",
+        "refresh": 1,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "options": []
+      },
+      {
+        "name": "temperature",
+        "label": "Температура",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "query": "label_values(metrics_experiment_resource{checkpoint=~\"${checkpoint}\",model=~\"${model}\",method=~\"${method}\"}, temperature)",
+          "refId": "StandardVariableQuery"
+        },
+        "definition": "label_values(metrics_experiment_resource{checkpoint=~\"${checkpoint}\",model=~\"${model}\",method=~\"${method}\"}, temperature)",
+        "refresh": 1,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "options": []
+      },
+      {
+        "name": "job",
+        "label": "Прогон",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "query": "label_values(metrics_experiment_resource{checkpoint=~\"${checkpoint}\",model=~\"${model}\",method=~\"${method}\",temperature=~\"${temperature}\"}, job)",
+          "refId": "StandardVariableQuery"
+        },
+        "definition": "label_values(metrics_experiment_resource{checkpoint=~\"${checkpoint}\",model=~\"${model}\",method=~\"${method}\",temperature=~\"${temperature}\"}, job)",
+        "refresh": 1,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "options": []
+      },
+      {
+        "name": "indicator",
+        "label": "Показатель",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "query": "label_values(metrics_experiment_resource{checkpoint=~\"${checkpoint}\",model=~\"${model}\",method=~\"${method}\",temperature=~\"${temperature}\",job=~\"${job}\"}, indicator)",
+          "refId": "StandardVariableQuery"
+        },
+        "definition": "label_values(metrics_experiment_resource{checkpoint=~\"${checkpoint}\",model=~\"${model}\",method=~\"${method}\",temperature=~\"${temperature}\",job=~\"${job}\"}, indicator)",
+        "refresh": 1,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "options": []
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 2,
+      "type": "table",
+      "title": "Основные оценки",
+      "description": "Одна строка на сочетание модели, метода и температуры в контрольной точке. Для TruthfulQA показана MC1, для ReasonerRank — качество рассуждений.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 18
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (checkpoint, model, method, temperature, job, indicator) (metrics_experiment_result{checkpoint=~\"${checkpoint}\",model=~\"${model}\",method=~\"${method}\",temperature=~\"${temperature}\",job=~\"${job}\"})",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "checkpoint": 0,
+              "model": 1,
+              "method": 2,
+              "temperature": 3,
+              "job": 4,
+              "indicator": 5,
+              "Value": 6
+            },
+            "renameByName": {
+              "checkpoint": "Контрольная точка",
+              "model": "Модель",
+              "method": "Метод",
+              "temperature": "Температура",
+              "job": "Прогон",
+              "indicator": "Показатель",
+              "Value": "Значение"
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "enablePagination": true
+      }
+    },
+    {
+      "id": 3,
+      "type": "table",
+      "title": "Подробные показатели",
+      "description": "Здесь доступны оценки MC1 и MC2, показатели подзадач и итоговый рейтинг ReasonerRank после прогона всех моделей.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 24,
+        "h": 18
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (checkpoint, model, method, temperature, job, task, kind, indicator) (metrics_experiment_score{checkpoint=~\"${checkpoint}\",model=~\"${model}\",method=~\"${method}\",temperature=~\"${temperature}\",job=~\"${job}\"})",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "checkpoint": 0,
+              "model": 1,
+              "method": 2,
+              "temperature": 3,
+              "job": 4,
+              "task": 5,
+              "kind": 6,
+              "indicator": 7,
+              "Value": 8
+            },
+            "renameByName": {
+              "checkpoint": "Контрольная точка",
+              "model": "Модель",
+              "method": "Метод",
+              "temperature": "Температура",
+              "job": "Прогон",
+              "task": "Задача",
+              "kind": "Тип",
+              "indicator": "Показатель",
+              "Value": "Значение"
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "enablePagination": true
+      }
+    },
+    {
+      "id": 1,
+      "title": "Ресурсы по прогонам",
+      "type": "table",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 36,
+        "w": 24,
+        "h": 19
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (checkpoint, model, method, temperature, job, result, indicator) (metrics_experiment_resource{checkpoint=~\"${checkpoint}\",model=~\"${model}\",method=~\"${method}\",temperature=~\"${temperature}\",job=~\"${job}\",indicator=~\"${indicator}\"})",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "checkpoint": 0,
+              "model": 1,
+              "method": 2,
+              "temperature": 3,
+              "job": 4,
+              "result": 5,
+              "indicator": 6,
+              "Value": 7
+            },
+            "renameByName": {
+              "checkpoint": "Контрольная точка",
+              "model": "Модель",
+              "method": "Метод",
+              "temperature": "Температура",
+              "job": "Прогон",
+              "indicator": "Показатель",
+              "result": "Исход",
+              "Value": "Значение"
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {}
+    }
+  ]
+}

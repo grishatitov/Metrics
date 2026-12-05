@@ -108,6 +108,8 @@ def main():
     else:
         raise ValueError(f"Неизвестная задача Inspect Evals: {metric}")
 
+    if temperature := os.environ.get("METRICS_TEMPERATURE"):
+        options["temperature"] = float(temperature)
     os.environ["LLAMA_SERVER_API_KEY"] = "local"
     save_json("protocol.json", {"protocol": protocol, "eligible": len(task.dataset)})
     logs = eval(

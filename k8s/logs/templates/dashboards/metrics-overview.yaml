@@ -9,3 +9,5 @@ data:
     {{- .Files.Get "files/metrics-overview.json" | nindent 4 }}
   metrics-benchmarks.json: |-
     {{- .Files.Get "files/metrics-benchmarks.json" | nindent 4 }}
+  metrics-experiment.json: |-
+    {{- .Files.Get "files/metrics-experiment.json" | nindent 4 }}

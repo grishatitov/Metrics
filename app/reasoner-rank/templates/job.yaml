@@ -47,6 +47,8 @@ spec:
           command: ["python", "/app/runner.py"]
           env:
             - { name: LIMIT, value: {{ .Values.limit | quote }} }
+            - { name: METRICS_TEMPERATURE, value: {{ .Values.temperature | default "" | quote }} }
+            - { name: METRICS_EXPERIMENT, value: {{ .Values.experiment | default "" | quote }} }
             - { name: METRICS_AUX_DEVICE, value: {{ .Values.auxDevice | quote }} }
             - { name: LLAMA_URL, value: {{ .Values.llamaURL | quote }} }
             {{- if $wsl }}

@@ -43,6 +43,8 @@ def save_json(name, value):
 
 class Llama:
     def __init__(self, method, limit):
+        temperature = os.environ.get("METRICS_TEMPERATURE")
+        self.temperature = float(temperature) if temperature else None
         self.url = os.environ["LLAMA_URL"].rstrip("/")
         self.model = self.request("/v1/models")["data"][0]
         self.name = self.model["id"]
@@ -68,7 +70,8 @@ class Llama:
     def complete(self, prompt, max_tokens, temperature=0, seed=1234, json_object=False):
         payload = {
             "model": self.name, "messages": [{"role": "user", "content": prompt}],
-            "temperature": temperature, "seed": seed, "max_tokens": max_tokens,
+            "temperature": self.temperature if self.temperature is not None else temperature,
+            "seed": seed, "max_tokens": max_tokens,
         }
         if json_object:
             payload["response_format"] = {"type": "json_object"}

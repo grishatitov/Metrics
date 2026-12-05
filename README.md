@@ -50,6 +50,8 @@ llama.cpp поддерживает только 1 активную модель.
 
 ## Команды
 
+Сценарии управления стендом используют Python 3.10 или новее в Ubuntu.
+
 | Действие | Команда |
 | --- | --- |
 | Развернуть или обновить стенд | `./cluster.sh up` |
@@ -68,12 +70,18 @@ llama.cpp поддерживает только 1 активную модель.
 | Показать методы оценки | `./methods.sh list` |
 | Показать список прогонов и их состояние | `./methods.sh jobs` |
 | Запустить метод оценки | `./methods.sh run <метод> [лимит]` |
+| Запустить Python-пример | `./methods.sh run example` |
+| Задать температуру генерации для отдельного прогона | `METRICS_TEMPERATURE=0.5 ./methods.sh run <метод>` |
 | Выбрать устройство для Semantic Entropy или ReasonerRank | `./methods.sh run <метод> [лимит] [cpu\|gpu]` |
 | Показать состояние прогона | `./methods.sh status <имя-прогона>` |
 | Показать журнал | `./methods.sh logs <имя-прогона> [число-строк]` |
 | Вывести журнал и остановить прогон | `./methods.sh stop <имя-прогона> [число-строк]` |
 | Запустить прогон заново | `./methods.sh restart <имя-прогона>` |
 | Удалить все прогоны и их результаты | `./methods.sh clear` |
+| Запустить или продолжить эксперимент в фоне | `./experiment.sh run [модель] [имя-прогона] [лимит]` |
+| Запросить остановку эксперимента | `./experiment.sh stop [модель] [имя-прогона]` |
+| Показать прогресс эксперимента | `./experiment.sh status [модель] [имя-прогона]` |
+| Очистить результаты эксперимента | `./experiment.sh clear` |
 
 ## Веб-интерфейсы
 
@@ -84,17 +92,78 @@ llama.cpp поддерживает только 1 активную модель.
 | llama.cpp | [https://metrics-llama.local:8443/](https://metrics-llama.local:8443/) |
 | Jaeger | [https://metrics-jaeger.local:8443/](https://metrics-jaeger.local:8443/) |
 | Grafana | [https://metrics-grafana.local:8443/](https://metrics-grafana.local:8443/) |
-| Нагрузка стенда и llama.cpp | [Metrics overview](https://metrics-grafana.local:8443/d/metrics-overview/metrics-overview) |
-| Результаты методов оценки | [Metrics benchmarks](https://metrics-grafana.local:8443/d/metrics-benchmarks/metrics-benchmarks) |
+| Нагрузка стенда и llama.cpp | [Общая информация о кластере](https://metrics-grafana.local:8443/d/metrics-overview/metrics-overview) |
+| Результаты методов оценки | [Метрики методов оценки ИИ](https://metrics-grafana.local:8443/d/metrics-benchmarks/metrics-benchmarks) |
+| Оценки и аппаратные ресурсы эксперимента | [Результаты эксперимента](https://metrics-grafana.local:8443/d/metrics-experiment/metrics-experiment) |
 
 Логин Grafana — `admin`. Получение пароля описано в [документации мониторинга](k8s/logs/README.md).
+
+## Запуск оценки моделей
+
+После развёртывания стенда команда `./methods.sh run` создаёт Job в namespace `app` на узле `apps`. Semantic Entropy и ReasonerRank в режиме GPU запускаются на `llms`. Результаты сохраняются в `volumes/app/results/<имя-прогона>`.
+
+- [LM Evaluation Harness](app/lm-evaluation/README.md)
+- [Inspect Evals](app/inspect-evals/README.md)
+- [ARC-AGI-1](app/arc-agi/README.md)
+- [FELM](app/felm/README.md)
+- [Semantic Entropy](app/sematic-entropy/README.md)
+- [ReasonerRank](app/reasoner-rank/README.md)
+- [Python-пример](app/example/README.md)
+
+Без лимита запускается полная выборка. Для `status`, `logs`, `stop` и `restart` используйте полное имя Job из вывода команды запуска. `logs` выводит журнал и следит за новыми строками. `stop` читает журнал один раз перед приостановкой Job. Если передать число строк, обе команды выводят только последние строки журнала.
+
+Команда `./methods.sh clear` удаляет Job прогонов, включая активные, и их каталоги результатов. Таблицы методов в Grafana обновляются после следующего опроса Prometheus. Исторические отсчёты хранятся до истечения срока хранения.
+
+### Устройство дополнительных моделей
+
+Semantic Entropy и ReasonerRank по умолчанию запускают дополнительные модели на CPU. В режиме GPU скрипт собирает CUDA-образ метода и загружает его на `llms`. Устройство можно задать последним аргументом или переменной `METRICS_AUX_DEVICE`. Аргумент имеет приоритет, а `restart` использует устройство исходного задания.
+
+```bash
+./methods.sh run semantic-entropy 10 cpu
+./methods.sh run reasoner-rank 10 gpu
+METRICS_AUX_DEVICE=gpu ./methods.sh run semantic-entropy 10
+```
+
+## Эксперимент
+
+Для каждой из четырёх моделей он последовательно запускает все десять методов при температурах 0, 0.5, 1, 1.5 и 2. Контекст llama.cpp составляет 8192 токена, дополнительные модели работают на CPU. Для GAIA нужен токен доступа. [Настройка GAIA](app/inspect-evals/README.md)
+
+| Действие | Пример |
+| --- | --- |
+| Запустить все модели с полной выборкой | `./experiment.sh run` |
+| Ограничить выборку каждого задания одной записью | `./experiment.sh run 1` |
+| Запустить только Qwen3.5-4B с лимитом 20 | `./experiment.sh run Qwen3.5-4B 20` |
+| Повторить один GLUE с прежними настройками | `./experiment.sh run glue-20261205085054-42986745` |
+| Повторить GLUE на указанной модели с новым лимитом | `./experiment.sh run Qwen3.5-4B glue-20261205085054-42986745 20` |
+| Показать прогон | `./experiment.sh status glue-20261205085054-42986745` |
+| Остановить прогон | `./experiment.sh stop glue-20261205085054-42986745` |
+
+## Результаты
+
+Каталог результатов называется так же, как модель в списке `./models.sh list`. При запуске всех моделей общий план хранится в каталоге первой модели, а результаты каждого Job — в каталоге его модели.
+
+`./experiment.sh clear` удаляет архив эксперимента и соответствующие каталоги в `volumes/app/results/`. Команда сохраняет результаты ручных запусков и задания Kubernetes. Для старых прогонов с уже удалённым архивом связь с экспериментом определяется по метаданным Job. Таблицы Grafana обновятся после опроса Prometheus.
+
+| Путь | Содержимое |
+| --- | --- |
+| `volumes/app/results/<job>/` | Результаты и журналы отдельных методов |
+| `volumes/app/experiments/<модель>/state.json` | План, лимиты выборок, прогресс и активное задание |
+| `volumes/app/experiments/<модель>/<job>/result.json` | Копия числовых оценок метода |
+| `volumes/app/experiments/<модель>/<job>/resources.json` | Модель, метод, температура, лимит выборки, итог задания и сводка ресурсов |
+| `volumes/app/experiments/<модель>/<job>/samples.json` | Выборки Prometheus за время прогона и запросы для расчёта сводки |
 
 ## Документация
 
 - [Архитектура стенда](<Архитектура стенда.jpg>)
-- [Методы оценки и примеры запуска](app/README.md)
 - [GPU и llama.cpp](k8s/gpu/README.md)
 - [Ansible и диагностика запуска](ansible/README.md)
 - [Ресурсы Terraform](terraform/README.md) и [Helm-чарты](k8s/README.md)
 - [Источники моделей ИИ](<models.md>)
 - [Источники инструментов оценки ИИ](<tools.md>)
+- [LM Evaluation Harness](app/lm-evaluation/README.md)
+- [Inspect Evals](app/inspect-evals/README.md)
+- [ARC-AGI-1](app/arc-agi/README.md)
+- [FELM](app/felm/README.md)
+- [Semantic Entropy](app/sematic-entropy/README.md)
+- [ReasonerRank](app/reasoner-rank/README.md)
+- [Python-пример](app/example/README.md)
