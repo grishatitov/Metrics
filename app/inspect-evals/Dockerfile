@@ -40,6 +40,12 @@ async def respond(request):
     messages = json.loads(await request.aread())["messages"]
     assert [message["role"] for message in messages] == ["system", "user"]
     assert messages[0]["content"] == "First instruction.\n\nSecond instruction."
+    if messages[1]["content"] == "overflow":
+        return httpx2.Response(400, json={"error": {
+            "code": 400,
+            "type": "exceed_context_size_error",
+            "message": "Request exceeds the available context size.",
+        }})
     return httpx2.Response(200, json={
         "id": "build-check",
         "object": "chat.completion",
@@ -55,16 +61,18 @@ async def respond(request):
 
 client = LlamaChatClient(transport=httpx2.MockTransport(respond))
 with TemporaryDirectory() as log_dir:
-    task = Task(dataset=[Sample(input=[
+    task = Task(dataset=[Sample(id=message, input=[
         ChatMessageSystem(content="First instruction."),
         ChatMessageSystem(content="Second instruction."),
-        ChatMessageUser(content="ping"),
-    ], target="ok")])
+        ChatMessageUser(content=message),
+    ], target="ok") for message in ("ping", "overflow")])
     logs = eval(
         task, model="openai-api/llama-server/build-check", model_base_url="http://127.0.0.1:8080/v1",
         model_args={"emulate_tools": True, "http_client": client}, display="none",
         log_dir=log_dir, fail_on_error=True, max_retries=0, timeout=5,
     )
     assert logs[0].status == "success"
+    reasons = {sample.id: sample.output.stop_reason for sample in logs[0].samples}
+    assert reasons == {"ping": "stop", "overflow": "model_length"}, reasons
 PY
 USER 1000:1000
