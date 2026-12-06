@@ -23,7 +23,7 @@ def current_step(state):
 def show_checkpoint(path, state, model=None):
     plan = state["plan"]
     steps = lambda items: sum(model is None or step["model"] == model for step in items)
-    print(f'{path.parent.name} — {state["status"]}, завершено {steps(plan[:state["next"]])}/{steps(plan)}')
+    print(f'{state["status"]}, завершено {steps(plan[:state["next"]])}/{steps(plan)}')
     step = current_step(state)
     if step and (model is None or step["model"] == model):
         print(describe_step(step, state.get("limits", {}).get(step["method"])))
