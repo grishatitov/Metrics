@@ -11,7 +11,7 @@ from .cluster import (
     CONTEXT, command, ensure_model, job_info, job_result, kube, require_idle, stop_active_job, wait_for_job,
 )
 from .metrics import (
-    RESULTS, collect_resources, experiment_evaluation, experiment_score, prometheus,
+    RESULTS, collect_resources, experiment_evaluation, experiment_scores, prometheus,
 )
 
 def start_job(path, state, step, limit):
@@ -52,7 +52,7 @@ def archive_run(root, record):
     if result == "Complete" and not result_path.exists():
         method, model = record["method"], record["model"]
         report = experiment_evaluation(RESULTS / record["job"], method, model)
-        if experiment_score(method, report["evaluations"].get(model, [])):
+        if experiment_scores(method, report["evaluations"].get(model, [])):
             write_json(result_path, report)
         else:
             result = "MissingScore"

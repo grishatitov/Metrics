@@ -28,6 +28,13 @@ CUSTOM_PROTOCOLS = {
 METHODS = LM_EVAL | INSPECT_PROTOCOLS.keys() | CUSTOM_PROTOCOLS.keys() | {'felm'}
 VOLUME_PATHS = ('app/input', 'app/results', 'app/cache', 'llm/llama', 'logs/grafana', 'logs/prometheus')
 MAX_RESULT_BYTES = 32 * 1024 * 1024
+EXPERIMENT_RESOURCES = {
+    'duration_seconds', 'job_cpu_seconds', 'llama_cpu_seconds', 'peak_job_ram_bytes', 'peak_llama_ram_bytes',
+    'peak_gpu_vram_bytes', 'peak_gpu_utilization_percent', 'results_disk_bytes', 'input_tokens', 'generated_tokens',
+    'peak_input_tokens_per_second', 'peak_generated_tokens_per_second',
+}
+SANDBOX_RESOURCES = {'sandbox_cpu_seconds', 'peak_sandbox_ram_bytes'}
+SANDBOX_METHODS = {'gaia-validation', 'human-eval'}
 
 
 def number(value):
@@ -266,15 +273,13 @@ def experiment_evaluation(run, method, model):
     return {'evaluations': {model: evaluations.get(model, [])}}
 
 
-def experiment_score(method, rows):
-    if method == 'reasoner-rank':
-        return next((('Качество рассуждений', values['quality']) for unit, _, values in rows
-                     if unit == 'score' and 'quality' in values), None)
-    for task, indicator, value in primary_scores(method, rows):
-        if method != 'truthfulqa':
-            return indicator, value
-        if task == 'truthfulqa_mc1':
-            return 'Accuracy (MC1)', value
+def experiment_scores(method, rows):
+    if method != 'reasoner-rank':
+        return list(primary_scores(method, rows))
+    for unit, _, values in rows:
+        if unit == 'score' and 'quality' in values:
+            return [(method, 'Качество рассуждений', values['quality'])]
+    return []
 
 
 def experiments():
@@ -293,8 +298,12 @@ def experiments():
         if job_key in seen:
             continue
         seen.add(job_key)
+        indicators = EXPERIMENT_RESOURCES
+        if fields['method'] in SANDBOX_METHODS:
+            indicators = indicators | SANDBOX_RESOURCES
         for indicator, value in scores(data.get('metrics')).items():
-            resources.append(({**fields, 'indicator': indicator}, value))
+            if indicator in indicators:
+                resources.append(({**fields, 'indicator': indicator}, value))
         if fields['result'] != 'Complete':
             continue
         checkpoint, method, model, temperature, job = (
@@ -316,17 +325,18 @@ def experiments():
                 ranks[rank_key] = order, evaluations
         rows = evaluations.get(model, [])
         key = checkpoint, method, model, temperature
-        score = experiment_score(method, rows)
-        if score and (key not in latest or latest[key][0] < order):
-            latest[key] = order, fields, score, cohort, rows
+        scores_for_run = experiment_scores(method, rows)
+        if scores_for_run and (key not in latest or latest[key][0] < order):
+            latest[key] = order, fields, scores_for_run, cohort, rows
 
     results, details = [], []
-    for (checkpoint, _, model, temperature), (order, fields, (indicator, value), cohort, rows) in latest.items():
+    for (checkpoint, benchmark, model, temperature), (order, fields, scores_for_run, cohort, rows) in latest.items():
         # A final ReasonerRank summary covers all runs in its cohort.
         rank = ranks.get((checkpoint, temperature, cohort))
         if rank and rank[0] >= order:
             rows = rank[1].get(model, rows)
-        results.append(({**fields, 'indicator': indicator}, value))
+        for method, indicator, value in scores_for_run:
+            results.append(({**fields, 'benchmark': benchmark, 'method': method, 'indicator': indicator}, value))
         for kind, task, values in rows:
             for name, score in values.items():
                 details.append(({**fields, 'kind': kind, 'task': task, 'indicator': name}, score))

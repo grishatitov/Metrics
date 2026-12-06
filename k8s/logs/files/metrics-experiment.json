@@ -154,7 +154,7 @@
       "id": 2,
       "type": "table",
       "title": "Основные оценки",
-      "description": "Одна строка на сочетание модели, метода и температуры в контрольной точке. Для TruthfulQA показана MC1, для ReasonerRank — качество рассуждений.",
+      "description": "Основные оценки по модели, методу и температуре. Для TruthfulQA показаны отдельные строки truthfulqa_mc1 и truthfulqa_mc2, для ReasonerRank — качество рассуждений.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -168,7 +168,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (checkpoint, model, method, temperature, job, indicator) (metrics_experiment_result{checkpoint=~\"${checkpoint}\",model=~\"${model}\",method=~\"${method}\",temperature=~\"${temperature}\",job=~\"${job}\"})",
+          "expr": "max by (checkpoint, model, method, temperature, job, indicator) (metrics_experiment_result{checkpoint=~\"${checkpoint}\",model=~\"${model}\",benchmark=~\"${method}\",temperature=~\"${temperature}\",job=~\"${job}\"})",
           "instant": true,
           "range": false,
           "format": "table"

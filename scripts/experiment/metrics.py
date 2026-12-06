@@ -6,14 +6,15 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import urlencode
 
+from scripts.methods.jobs import RESULTS
 from .cluster import command, kube
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "k8s/logs/files"))
 from metrics_exporter import METHODS as METHODS
+from metrics_exporter import SANDBOX_METHODS
 from metrics_exporter import experiment_evaluation as experiment_evaluation
-from metrics_exporter import experiment_score as experiment_score
+from metrics_exporter import experiment_scores as experiment_scores
 
-RESULTS = Path("volumes/app/results")
 SCRAPE_GRACE = 35
 PROMETHEUS = "/api/v1/namespaces/logs/services/logs-prometheus:9090/proxy/api/v1"
 
@@ -34,28 +35,18 @@ def collect_resources(record):
         "input_tokens": 'llamacpp:prompt_tokens_total{namespace="llm"}',
         "generated_tokens": 'llamacpp:tokens_predicted_total{namespace="llm"}',
     }
-    for group, selector in (("job", pod), ("llama", 'namespace="llm"'),
-                            ("sandbox", 'namespace="app-sandbox"')):
+    groups = {"job": pod, "llama": 'namespace="llm"'}
+    if record["method"] in SANDBOX_METHODS:
+        groups["sandbox"] = 'namespace="app-sandbox"'
+    for group, selector in groups.items():
         cpu = f'pod_cpu_usage_seconds_total{{{resource},{selector}}}'
         counters[f"{group}_cpu_seconds"] = cpu
-        queries[f"{group}_cpu_cores"] = f"sum(rate({cpu}[1m]))"
         queries[f"{group}_ram_bytes"] = f'sum(pod_memory_working_set_bytes{{{resource},{selector}}})'
     queries.update({
         "gpu_vram_bytes": "max(metrics_gpu_memory_used_bytes)",
         "gpu_utilization_percent": "max(metrics_gpu_utilization_percent)",
-        "gpu_temperature_celsius": "max(metrics_gpu_temperature_celsius)",
-        "gpu_power_watts": "sum(metrics_gpu_power_watts)",
         "input_tokens_per_second": 'sum(llamacpp:prompt_tokens_seconds{namespace="llm"})',
         "generated_tokens_per_second": 'sum(llamacpp:predicted_tokens_seconds{namespace="llm"})',
-        "llama_requests": 'sum(llamacpp:requests_processing{namespace="llm"})',
-        "llama_queued_requests": 'sum(llamacpp:requests_deferred{namespace="llm"})',
-        "draft_tokens_per_second": 'sum(rate(llamacpp:spec_decode_num_draft_tokens_total{namespace="llm"}[1m]))',
-        "accepted_draft_tokens_per_second": 'sum(rate(llamacpp:spec_decode_num_accepted_tokens_total{namespace="llm"}[1m]))',
-        "network_rx_bytes_per_second": 'sum(rate(node_network_receive_bytes_total{device=~"eth.*|en.*"}[1m]))',
-        "network_tx_bytes_per_second": 'sum(rate(node_network_transmit_bytes_total{device=~"eth.*|en.*"}[1m]))',
-        "ssd_read_bytes_per_second": 'sum(rate(node_disk_read_bytes_total{device=~"sd[a-z]+|vd[a-z]+|nvme[0-9]+n[0-9]+"}[1m]))',
-        "ssd_write_bytes_per_second": 'sum(rate(node_disk_written_bytes_total{device=~"sd[a-z]+|vd[a-z]+|nvme[0-9]+n[0-9]+"}[1m]))',
-        "cache_bytes": 'max(metrics_volume_size_bytes{path="app/cache"})',
     })
     # Include the first scrape after completion before the next method uses llama.cpp.
     sample_end = end + SCRAPE_GRACE
