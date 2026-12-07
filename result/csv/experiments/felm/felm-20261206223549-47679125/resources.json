@@ -1,0 +1,25 @@
+{
+  "model": "gemma-3-4b-it",
+  "temperature": "1.5",
+  "method": "felm",
+  "checkpoint": "experiment-20261206094356225713",
+  "job": "felm-20261206223549-47679125",
+  "context_tokens": 8192,
+  "limit": 5,
+  "deadline_seconds": 3600,
+  "result": "Complete",
+  "started_at": 1796596550.0,
+  "ended_at": 1796596560.0,
+  "metrics": {
+    "duration_seconds": 10.0,
+    "peak_llama_ram_bytes": 3482980352.0,
+    "peak_gpu_vram_bytes": 3511681024.0,
+    "peak_gpu_utilization_percent": 0.0,
+    "peak_input_tokens_per_second": 165.874,
+    "peak_generated_tokens_per_second": 35.1796,
+    "input_tokens": 739.0,
+    "generated_tokens": 30.0,
+    "llama_cpu_seconds": 0.043586508753800754,
+    "results_disk_bytes": 5120
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "model": "Llama-3.2-3B-Instruct",
+  "temperature": "0.5",
+  "method": "felm",
+  "checkpoint": "experiment-20261206094356225713",
+  "job": "felm-20261206160241-33970724",
+  "context_tokens": 8192,
+  "limit": 5,
+  "deadline_seconds": 3600,
+  "result": "Complete",
+  "started_at": 1796572962.0,
+  "ended_at": 1796572969.0,
+  "metrics": {
+    "duration_seconds": 7.0,
+    "peak_llama_ram_bytes": 2925699072.0,
+    "peak_gpu_vram_bytes": 3557818368.0,
+    "peak_gpu_utilization_percent": 0.0,
+    "peak_input_tokens_per_second": 171.758,
+    "peak_generated_tokens_per_second": 44.1567,
+    "input_tokens": 442.0,
+    "generated_tokens": 30.0,
+    "llama_cpu_seconds": 2.818316956074295,
+    "results_disk_bytes": 5120
+  }
+}

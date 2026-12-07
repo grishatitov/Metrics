@@ -1,0 +1,202 @@
+{
+  "range_queries": {
+    "job_ram_bytes": "sum(pod_memory_working_set_bytes{metrics_path=\"/metrics/resource\",namespace=\"app\",pod=~\"felm-20261206153011-10789444-[a-z0-9]+\"})",
+    "llama_ram_bytes": "sum(pod_memory_working_set_bytes{metrics_path=\"/metrics/resource\",namespace=\"llm\"})",
+    "gpu_vram_bytes": "max(metrics_gpu_memory_used_bytes)",
+    "gpu_utilization_percent": "max(metrics_gpu_utilization_percent)",
+    "input_tokens_per_second": "sum(llamacpp:prompt_tokens_seconds{namespace=\"llm\"})",
+    "generated_tokens_per_second": "sum(llamacpp:predicted_tokens_seconds{namespace=\"llm\"})"
+  },
+  "counters": {
+    "input_tokens": "sum((llamacpp:prompt_tokens_total{namespace=\"llm\"} @ 1796571055.000 - llamacpp:prompt_tokens_total{namespace=\"llm\"} @ 1796571012.000) >= 0) or sum(increase(llamacpp:prompt_tokens_total{namespace=\"llm\"}[43s]))",
+    "generated_tokens": "sum((llamacpp:tokens_predicted_total{namespace=\"llm\"} @ 1796571055.000 - llamacpp:tokens_predicted_total{namespace=\"llm\"} @ 1796571012.000) >= 0) or sum(increase(llamacpp:tokens_predicted_total{namespace=\"llm\"}[43s]))",
+    "job_cpu_seconds": "sum(increase(pod_cpu_usage_seconds_total{metrics_path=\"/metrics/resource\",namespace=\"app\",pod=~\"felm-20261206153011-10789444-[a-z0-9]+\"}[43s]))",
+    "llama_cpu_seconds": "sum(increase(pod_cpu_usage_seconds_total{metrics_path=\"/metrics/resource\",namespace=\"llm\"}[43s]))"
+  },
+  "responses": {
+    "job_ram_bytes": {
+      "status": "success",
+      "data": {
+        "resultType": "matrix",
+        "result": []
+      }
+    },
+    "llama_ram_bytes": {
+      "status": "success",
+      "data": {
+        "resultType": "matrix",
+        "result": [
+          {
+            "metric": {},
+            "values": [
+              [
+                1796571012,
+                "2798219264"
+              ],
+              [
+                1796571027,
+                "2842476544"
+              ],
+              [
+                1796571042,
+                "2842476544"
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    "gpu_vram_bytes": {
+      "status": "success",
+      "data": {
+        "resultType": "matrix",
+        "result": [
+          {
+            "metric": {},
+            "values": [
+              [
+                1796571012,
+                "3568304128"
+              ],
+              [
+                1796571027,
+                "3568304128"
+              ],
+              [
+                1796571042,
+                "3567255552"
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    "gpu_utilization_percent": {
+      "status": "success",
+      "data": {
+        "resultType": "matrix",
+        "result": [
+          {
+            "metric": {},
+            "values": [
+              [
+                1796571012,
+                "0"
+              ],
+              [
+                1796571027,
+                "0"
+              ],
+              [
+                1796571042,
+                "0"
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    "input_tokens_per_second": {
+      "status": "success",
+      "data": {
+        "resultType": "matrix",
+        "result": [
+          {
+            "metric": {},
+            "values": [
+              [
+                1796571012,
+                "38.9287"
+              ],
+              [
+                1796571027,
+                "160.227"
+              ],
+              [
+                1796571042,
+                "160.227"
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    "generated_tokens_per_second": {
+      "status": "success",
+      "data": {
+        "resultType": "matrix",
+        "result": [
+          {
+            "metric": {},
+            "values": [
+              [
+                1796571012,
+                "39.05"
+              ],
+              [
+                1796571027,
+                "44.2611"
+              ],
+              [
+                1796571042,
+                "44.2611"
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    "input_tokens": {
+      "status": "success",
+      "data": {
+        "resultType": "vector",
+        "result": [
+          {
+            "metric": {},
+            "value": [
+              1796571055,
+              "442"
+            ]
+          }
+        ]
+      }
+    },
+    "generated_tokens": {
+      "status": "success",
+      "data": {
+        "resultType": "vector",
+        "result": [
+          {
+            "metric": {},
+            "value": [
+              1796571055,
+              "30"
+            ]
+          }
+        ]
+      }
+    },
+    "job_cpu_seconds": {
+      "status": "success",
+      "data": {
+        "resultType": "vector",
+        "result": []
+      }
+    },
+    "llama_cpu_seconds": {
+      "status": "success",
+      "data": {
+        "resultType": "vector",
+        "result": [
+          {
+            "metric": {},
+            "value": [
+              1796571055,
+              "0.02624570993637591"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

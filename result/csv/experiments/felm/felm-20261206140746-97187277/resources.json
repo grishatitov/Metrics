@@ -1,0 +1,25 @@
+{
+  "model": "Qwen3.5-4B",
+  "temperature": "1.5",
+  "method": "felm",
+  "checkpoint": "experiment-20261206094356225713",
+  "job": "felm-20261206140746-97187277",
+  "context_tokens": 8192,
+  "limit": 5,
+  "deadline_seconds": 3600,
+  "result": "Complete",
+  "started_at": 1796566067.0,
+  "ended_at": 1796566078.0,
+  "metrics": {
+    "duration_seconds": 11.0,
+    "peak_llama_ram_bytes": 3465641984.0,
+    "peak_gpu_vram_bytes": 3677356032.0,
+    "peak_gpu_utilization_percent": 1.0,
+    "peak_input_tokens_per_second": 141.307,
+    "peak_generated_tokens_per_second": 31.8226,
+    "input_tokens": 759.0,
+    "generated_tokens": 30.0,
+    "llama_cpu_seconds": 9.033206281436684,
+    "results_disk_bytes": 5120
+  }
+}

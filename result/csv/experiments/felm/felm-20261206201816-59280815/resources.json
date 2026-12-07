@@ -1,0 +1,25 @@
+{
+  "model": "Qwen2.5-Coder-3B-Instruct",
+  "temperature": "2",
+  "method": "felm",
+  "checkpoint": "experiment-20261206094356225713",
+  "job": "felm-20261206201816-59280815",
+  "context_tokens": 8192,
+  "limit": 5,
+  "deadline_seconds": 3600,
+  "result": "Complete",
+  "started_at": 1796588297.0,
+  "ended_at": 1796588305.0,
+  "metrics": {
+    "duration_seconds": 8.0,
+    "peak_llama_ram_bytes": 2989228032.0,
+    "peak_gpu_vram_bytes": 2934964224.0,
+    "peak_gpu_utilization_percent": 0.0,
+    "peak_input_tokens_per_second": 183.685,
+    "peak_generated_tokens_per_second": 46.5774,
+    "input_tokens": 583.0,
+    "generated_tokens": 30.0,
+    "llama_cpu_seconds": 0.04261375103912373,
+    "results_disk_bytes": 8192
+  }
+}
