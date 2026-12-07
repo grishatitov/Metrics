@@ -7,6 +7,8 @@
 ./methods.sh run reasoner-rank 10
 ```
 
+Необязательный `limit=N` выбирает первые N задач GSM8K `main/test` для каждой модели при заданной температуре.
+
 Вариант с GTE на GPU:
 
 ```bash

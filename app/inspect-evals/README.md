@@ -7,6 +7,8 @@
 ./methods.sh run human-eval
 ```
 
+Необязательный `limit=N` выбирает первые N задач GAIA из `validation` или HumanEval из `test`.
+
 Для GAIA примите условия доступа к [датасету](https://huggingface.co/datasets/gaia-benchmark/GAIA). Скопируйте команду, замените `ВСТАВЬТЕ_ТОКЕН` на токен чтения Hugging Face и выполните её в терминале.
 
 ```bash
