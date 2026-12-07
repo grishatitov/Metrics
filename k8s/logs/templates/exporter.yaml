@@ -46,12 +46,15 @@ spec:
             limits: { memory: 256Mi }
           volumeMounts:
             - { name: script, mountPath: /app, readOnly: true }
+            - { name: experiments, mountPath: /volumes/app/experiments, readOnly: true }
             {{- range $path := $paths }}
             - { name: {{ replace "/" "-" $path }}, mountPath: /volumes/{{ $path }}, readOnly: true }
             {{- end }}
       volumes:
         - name: script
           configMap: { name: metrics-exporter }
+        - name: experiments
+          hostPath: { path: /volumes/app/experiments, type: Directory }
         {{- range $path := $paths }}
         - name: {{ replace "/" "-" $path }}
           hostPath: { path: /volumes/{{ $path }}, type: Directory }
@@ -67,3 +70,4 @@ spec:
   podMetricsEndpoints:
     - port: metrics
       interval: 30s
+      honorLabels: true

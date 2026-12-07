@@ -204,6 +204,10 @@ def main():
     }
     if encoder.device.type == "cuda":
         settings["encoder_precision"] = "float16"
+    if llama.temperature is not None:
+        settings["temperature"] = llama.temperature
+    if experiment := os.environ.get("METRICS_EXPERIMENT"):
+        settings["experiment"] = experiment
     cohort = hashlib.sha256(json.dumps(settings, sort_keys=True).encode("utf-8")).hexdigest()
 
     local_result = predictions(llama, questions, encoder)

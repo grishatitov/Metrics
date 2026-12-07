@@ -8,6 +8,7 @@ import threading
 import time
 from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from itertools import chain
 from pathlib import Path
 from statistics import mean
 
@@ -24,8 +25,16 @@ CUSTOM_PROTOCOLS = {
     'semantic-entropy': 'truthfulqa-discrete-semantic-entropy-v2',
     'reasoner-rank': 'reasoner-rank-gsm8k-gte-v2',
 }
+METHODS = LM_EVAL | INSPECT_PROTOCOLS.keys() | CUSTOM_PROTOCOLS.keys() | {'felm'}
 VOLUME_PATHS = ('app/input', 'app/results', 'app/cache', 'llm/llama', 'logs/grafana', 'logs/prometheus')
 MAX_RESULT_BYTES = 32 * 1024 * 1024
+EXPERIMENT_RESOURCES = {
+    'duration_seconds', 'job_cpu_seconds', 'llama_cpu_seconds', 'peak_job_ram_bytes', 'peak_llama_ram_bytes',
+    'peak_gpu_vram_bytes', 'peak_gpu_utilization_percent', 'results_disk_bytes', 'input_tokens', 'generated_tokens',
+    'peak_input_tokens_per_second', 'peak_generated_tokens_per_second',
+}
+SANDBOX_RESOURCES = {'sandbox_cpu_seconds', 'peak_sandbox_ram_bytes'}
+SANDBOX_METHODS = {'gaia-validation', 'human-eval'}
 
 
 def number(value):
@@ -63,6 +72,7 @@ def reasoner_run_scores(data):
         return {}
     return {
         'model': model,
+        'cohort': data.get('cohort'),
         'scores': {key: mean(sample[key] for sample in samples) for key in indicators},
         'evaluated': len(samples),
     }
@@ -73,10 +83,12 @@ def load_result(path, _mtime_ns, size):
     if path.is_symlink() or size > MAX_RESULT_BYTES:
         return None
     data = mapping(json.loads(path.read_text(encoding='utf-8')))
+    if path.name in ('resources.json', 'result.json'):
+        return data
     if path.name == 'reasoner-responses.json':
         return reasoner_run_scores(data)
     summary = {key: value for key, value in data.items() if number(value)}
-    for key in ('model', 'results', 'groups', 'n-samples', 'protocol'):
+    for key in ('model', 'results', 'groups', 'n-samples', 'protocol', 'cohort'):
         if key in data:
             summary[key] = data[key]
     return summary
@@ -214,6 +226,12 @@ def gather_custom_run(run, benchmark):
         yield model, timestamp, rows
 
 
+def benchmark_runs(run, method):
+    if method in CUSTOM_PROTOCOLS:
+        return gather_custom_run(run, method)
+    return [gather_run(run, method)]
+
+
 def benchmarks():
     latest = {}
     for run in sorted((VOLUMES / 'app/results').iterdir()):
@@ -221,8 +239,7 @@ def benchmarks():
         if not match or run.is_symlink() or not run.is_dir():
             continue
         benchmark = match[1]
-        summaries = gather_custom_run(run, benchmark) if benchmark in CUSTOM_PROTOCOLS else [gather_run(run, benchmark)]
-        for model, timestamp, rows in summaries:
+        for model, timestamp, rows in benchmark_runs(run, benchmark):
             key = benchmark, model
             if rows and (key not in latest or timestamp >= latest[key][0]):
                 latest[key] = timestamp, rows
@@ -243,6 +260,90 @@ def benchmarks():
                 for unit, values in metrics.items())
         + gauge('metrics_benchmark_completed_timestamp_seconds', completed)
         + gauge('metrics_benchmark_primary_score', primary)
+    )
+
+
+def experiment_evaluation(run, method, model):
+    evaluations = {name: rows for name, _, rows in benchmark_runs(run, method) if rows}
+    if method == 'reasoner-rank':
+        summary, _ = read_result(run / 'method-summary.json')
+        individual, _ = read_result(run / 'reasoner-responses.json')
+        cohort = mapping(individual).get('cohort') or mapping(summary).get('cohort')
+        return {'evaluations': evaluations, 'cohort': cohort}
+    return {'evaluations': {model: evaluations.get(model, [])}}
+
+
+def experiment_scores(method, rows):
+    if method != 'reasoner-rank':
+        return list(primary_scores(method, rows))
+    for unit, _, values in rows:
+        if unit == 'score' and 'quality' in values:
+            return [(method, 'Качество рассуждений', values['quality'])]
+    return []
+
+
+def experiments():
+    resources, latest, ranks = [], {}, {}
+    root = VOLUMES / 'app/experiments'
+    seen = set()
+    archives = chain(root.glob('*/*/resources.json'), root.glob('*/runs/*/resources.json'))
+    for path in archives:
+        data, _ = read_result(path)
+        if not data:
+            continue
+        fields = {key: data.get(key) for key in ('checkpoint', 'job', 'model', 'method', 'temperature', 'result')}
+        if not all(isinstance(value, str) and 0 < len(value) <= 200 for value in fields.values()):
+            continue
+        job_key = fields['checkpoint'], fields['job']
+        if job_key in seen:
+            continue
+        seen.add(job_key)
+        indicators = EXPERIMENT_RESOURCES
+        if fields['method'] in SANDBOX_METHODS:
+            indicators = indicators | SANDBOX_RESOURCES
+        for indicator, value in scores(data.get('metrics')).items():
+            if indicator in indicators:
+                resources.append(({**fields, 'indicator': indicator}, value))
+        if fields['result'] != 'Complete':
+            continue
+        checkpoint, method, model, temperature, job = (
+            fields[key] for key in ('checkpoint', 'method', 'model', 'temperature', 'job')
+        )
+        match = RUN_NAME.fullmatch(job)
+        if not match or match[1] != method or method not in METHODS:
+            continue
+        report, _ = read_result(path.with_name('result.json'))
+        if not report:
+            report = experiment_evaluation(VOLUMES / 'app/results' / job, method, model)
+        evaluations = mapping(report.get('evaluations'))
+        cohort = report.get('cohort') if method == 'reasoner-rank' else None
+        ended = data.get('ended_at')
+        order = ended if number(ended) else 0, job
+        if isinstance(cohort, str) and len(evaluations) > 1:
+            rank_key = checkpoint, temperature, cohort
+            if rank_key not in ranks or ranks[rank_key][0] < order:
+                ranks[rank_key] = order, evaluations
+        rows = evaluations.get(model, [])
+        key = checkpoint, method, model, temperature
+        scores_for_run = experiment_scores(method, rows)
+        if scores_for_run and (key not in latest or latest[key][0] < order):
+            latest[key] = order, fields, scores_for_run, cohort, rows
+
+    results, details = [], []
+    for (checkpoint, benchmark, model, temperature), (order, fields, scores_for_run, cohort, rows) in latest.items():
+        # A final ReasonerRank summary covers all runs in its cohort.
+        rank = ranks.get((checkpoint, temperature, cohort))
+        if rank and rank[0] >= order:
+            rows = rank[1].get(model, rows)
+        for method, indicator, value in scores_for_run:
+            results.append(({**fields, 'benchmark': benchmark, 'method': method, 'indicator': indicator}, value))
+        for kind, task, values in rows:
+            for name, score in values.items():
+                details.append(({**fields, 'kind': kind, 'task': task, 'indicator': name}, score))
+    return (
+        gauge('metrics_experiment_resource', resources)
+        + gauge('metrics_experiment_result', results)
+        + gauge('metrics_experiment_score', details)
     )
 
 
@@ -295,7 +396,7 @@ def collect(snapshots, reader, interval):
 
 def main():
     snapshots = {}
-    readers = ((gpu, 15),) if sys.argv[1:] == ['gpu'] else ((benchmarks, 30), (volumes, 300))
+    readers = ((gpu, 15),) if sys.argv[1:] == ['gpu'] else ((benchmarks, 30), (volumes, 300), (experiments, 30))
     for reader, interval in readers:
         threading.Thread(target=collect, args=(snapshots, reader, interval), daemon=True).start()
 

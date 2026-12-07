@@ -41,6 +41,7 @@ spec:
             - { name: INSPECT_K8S_DEFAULT_NAMESPACE, value: app-sandbox }
             - { name: HELM_DRIVER, value: configmap }
             - { name: LIMIT, value: {{ .Values.limit | quote }} }
+            - { name: METRICS_TEMPERATURE, value: {{ .Values.temperature | default "" | quote }} }
             - { name: LLAMA_URL, value: {{ .Values.llamaURL | quote }} }
             - { name: HOME, value: /tmp }
             - { name: OMP_NUM_THREADS, value: "2" }

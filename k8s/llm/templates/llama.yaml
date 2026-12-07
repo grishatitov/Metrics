@@ -45,6 +45,8 @@ spec:
             - "8080"
             - --ctx-size
             - {{ $llama.contextSize | quote }}
+            - --parallel
+            - "1"
             {{- if not $llama.gpu.enabled }}
             - -ngl
             - "0"
@@ -66,8 +68,6 @@ spec:
             {{- if $wsl }}
             - --device
             - CUDA0
-            - --parallel
-            - "1"
             - --ubatch-size
             - "256"
             - --log-verbosity

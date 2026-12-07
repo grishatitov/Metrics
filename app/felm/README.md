@@ -11,7 +11,7 @@
 ## Зависимости
 
 - Python 3.12, scikit-learn 1.7.2 и llama.cpp.
-- [Датасет FELM](https://huggingface.co/datasets/hkust-nlp/felm/resolve/main/all.jsonl). Локальный файл `volumes/app/input/felm.jsonl` имеет приоритет.
+- [Датасет FELM](https://huggingface.co/datasets/hkust-nlp/felm/resolve/main/all.jsonl). Локальный файл `volumes/app/input/felm.jsonl` имеет приоритет. При его отсутствии FELM скачивает набор данных с повторами и сохраняет его в `volumes/app/cache/felm/all.jsonl` для следующих прогонов.
 
 ## Реализация
 

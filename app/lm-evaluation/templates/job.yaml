@@ -34,6 +34,8 @@ spec:
             - { name: TASKS, value: {{ $tasks | quote }} }
             - { name: HF_HOME, value: /cache/huggingface }
             - { name: LIMIT, value: {{ .Values.limit | quote }} }
+            - { name: METRICS_TEMPERATURE, value: {{ .Values.temperature | default "" | quote }} }
+            - { name: METRICS_EXPERIMENT, value: {{ .Values.experiment | default "" | quote }} }
             - { name: LLAMA_URL, value: {{ .Values.llamaURL | quote }} }
             - { name: HOME, value: /tmp }
             - { name: OMP_NUM_THREADS, value: "2" }
@@ -53,7 +55,10 @@ spec:
                 '{metric:$metric,limit:($limit | if . == "" then null else tonumber end),model:$model}' > /output/run.json.tmp
               mv /output/run.json.tmp /output/run.json
               if [[ -n $LIMIT ]]; then set -- --limit "$LIMIT"; fi
-              exec lm-eval run --model gguf --model_args "base_url=$LLAMA_URL,model=$model_id" \
+              model_args="base_url=$LLAMA_URL,model=$model_id"
+              if [[ -n $METRICS_TEMPERATURE ]]; then model_args+=",temperature=$METRICS_TEMPERATURE"; fi
+              if [[ -n $METRICS_EXPERIMENT ]]; then model_args+=",max_length=8192"; fi
+              exec lm-eval run --model gguf --model_args "$model_args" \
                 --tasks "$TASKS" --output_path /output/lm-eval --log_samples "$@"
           resources:
             requests: { cpu: 500m, memory: 512Mi }

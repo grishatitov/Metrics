@@ -1,12 +1,16 @@
 import json
 import os
+import time
+from http.client import IncompleteRead
 from itertools import islice
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from urllib.request import Request, urlopen
 
 from sklearn.metrics import balanced_accuracy_score, f1_score
 
 DATASET = "https://huggingface.co/datasets/hkust-nlp/felm/resolve/main/all.jsonl"
+CACHED_DATASET = Path("/cache/felm/all.jsonl")
 OUTPUT = Path("/output")
 
 
@@ -19,7 +23,7 @@ def save_json(name, value):
 def judge(llama_url, model, prompt):
     body = {
         "model": model, "messages": [{"role": "user", "content": prompt}],
-        "temperature": 0, "seed": 1234, "max_tokens": 64,
+        "temperature": float(os.environ.get("METRICS_TEMPERATURE") or 0), "seed": 1234, "max_tokens": 64,
         "response_format": {"type": "json_object"},
     }
     request = Request(llama_url + "/v1/chat/completions", data=json.dumps(body).encode(),
@@ -29,14 +33,38 @@ def judge(llama_url, model, prompt):
     return json.loads(content)["correct"]
 
 
-def evaluate(llama_url, model, limit, path):
-    if not path.exists():
-        path = Path("/tmp/felm.jsonl")
-        with urlopen(DATASET, timeout=120) as source:
-            path.write_bytes(source.read())
+def dataset_path(local):
+    if local.is_file():
+        return local
+    if CACHED_DATASET.is_file():
+        return CACHED_DATASET
 
+    for attempt in range(1, 5):
+        try:
+            with urlopen(DATASET, timeout=45) as source:
+                data = source.read()
+            if not data.lstrip().startswith(b"{"):
+                raise OSError("Получен пустой файл или ответ в формате, отличном от JSONL.")
+            break
+        except (OSError, IncompleteRead) as error:
+            if attempt == 4:
+                raise RuntimeError(
+                    "Не удалось скачать FELM. Локальный файл можно положить в volumes/app/input/felm.jsonl."
+                ) from error
+            print(f"Загрузка FELM, попытка {attempt}/4 — {error}. Повторяю.", flush=True)
+            time.sleep(2 ** attempt)
+
+    CACHED_DATASET.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=CACHED_DATASET.parent) as directory:
+        temporary = Path(directory) / "all.jsonl"
+        temporary.write_bytes(data)
+        temporary.replace(CACHED_DATASET)
+    return CACHED_DATASET
+
+
+def evaluate(llama_url, model, limit, path):
     expected, predicted, samples = [], [], []
-    with path.open(encoding="utf-8") as source:
+    with dataset_path(path).open(encoding="utf-8") as source:
         rows = [json.loads(line) for line in islice((line for line in source if line.strip()), limit)]
     for row in rows:
         segments = row["segmented_response"]

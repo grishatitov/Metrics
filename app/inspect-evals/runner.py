@@ -18,7 +18,8 @@ OUTPUT = Path("/output")
 
 class LlamaChatClient(httpx2.AsyncClient):
     async def send(self, request, **kwargs):
-        if request.method == "POST" and request.url.path.endswith("/chat/completions"):
+        chat = request.method == "POST" and request.url.path.endswith("/chat/completions")
+        if chat:
             payload = json.loads(await request.aread())
             messages = payload["messages"]
             system = [message for message in messages if message["role"] == "system"]
@@ -42,7 +43,24 @@ class LlamaChatClient(httpx2.AsyncClient):
                 request = httpx2.Request(
                     request.method, request.url, json=payload, headers=headers, extensions=request.extensions,
                 )
-        return await super().send(request, **kwargs)
+        response = await super().send(request, **kwargs)
+        if not chat or response.status_code != 400:
+            return response
+
+        try:
+            body = json.loads(await response.aread())
+        except ValueError:
+            return response
+        error = body.get("error") if isinstance(body, dict) else None
+        if not isinstance(error, dict) or error.get("type") != "exceed_context_size_error":
+            return response
+
+        # Inspect recognises this code and lets ReAct trim the conversation.
+        error["code"] = "context_length_exceeded"
+        headers = response.headers.copy()
+        for name in ("Content-Length", "Content-Encoding", "Transfer-Encoding"):
+            headers.pop(name, None)
+        return httpx2.Response(400, json=body, headers=headers, request=request)
 
 
 @tool
@@ -90,7 +108,7 @@ def main():
 
     sandbox = SandboxEnvironmentSpec("k8s", K8sSandboxEnvironmentConfig(chart="/app/sandbox", values=None))
     if metric == "gaia-validation":
-        agent = react(tools=[bash(timeout=30), python(timeout=30), searxng_search()])
+        agent = react(tools=[bash(timeout=30), python(timeout=30), searxng_search()], truncation="auto")
         task = gaia(split="validation", solver=agent, sandbox=sandbox)
         protocol = "gaia-validation-searxng"
         options = {
@@ -108,6 +126,8 @@ def main():
     else:
         raise ValueError(f"Неизвестная задача Inspect Evals: {metric}")
 
+    if temperature := os.environ.get("METRICS_TEMPERATURE"):
+        options["temperature"] = float(temperature)
     os.environ["LLAMA_SERVER_API_KEY"] = "local"
     save_json("protocol.json", {"protocol": protocol, "eligible": len(task.dataset)})
     logs = eval(

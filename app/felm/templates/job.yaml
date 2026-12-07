@@ -30,6 +30,7 @@ spec:
           command: ["python", "/app/evaluate.py"]
           env:
             - { name: LIMIT, value: {{ .Values.limit | quote }} }
+            - { name: METRICS_TEMPERATURE, value: {{ .Values.temperature | default "" | quote }} }
             - { name: LLAMA_URL, value: {{ .Values.llamaURL | quote }} }
             - { name: HOME, value: /tmp }
             - { name: OMP_NUM_THREADS, value: "2" }
@@ -38,11 +39,14 @@ spec:
             limits: { cpu: "2", memory: 1Gi }
           volumeMounts:
             - { name: work, mountPath: /tmp }
+            - { name: cache, mountPath: /cache }
             - { name: results, mountPath: /output, subPath: {{ .Release.Name | quote }} }
             - { name: input, mountPath: /input, readOnly: true }
       volumes:
         - name: work
           emptyDir: { sizeLimit: 2Gi }
+        - name: cache
+          persistentVolumeClaim: { claimName: metric-cache }
         - name: results
           persistentVolumeClaim: { claimName: metric-results }
         - name: input

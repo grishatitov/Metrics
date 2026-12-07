@@ -1,5 +1,5 @@
 FROM python:3.12-slim AS authors
-ADD https://zenodo.org/records/10964366/files/jlko/semantic_uncertainty-v.1.0.0.zip?download=1 /tmp/semantic-uncertainty.zip
+ADD --checksum=sha256:59287e11dcc12afab1b74da47680f02decd8af076c254ec8ad347f42de7c450c https://codeload.github.com/jlko/semantic_uncertainty/legacy.zip/b48e3c17ba8ea1f3fb90614095ed48d436f9d340 /tmp/semantic-uncertainty.zip
 COPY build_author_module.py /tmp/
 RUN python /tmp/build_author_module.py
 
