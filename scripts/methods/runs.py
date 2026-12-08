@@ -12,7 +12,7 @@ from scripts.methods import gpu, jobs
 CATALOG = Path("app/methods.yml")
 AUX_MODELS = {"semantic-entropy", "reasoner-rank"}
 POSITIVE_INTEGER = re.compile(r"[1-9][0-9]*")
-TEMPERATURE = re.compile(r"([01](\.[0-9]+)?|2(\.0+)?)")
+TEMPERATURE = re.compile(r"(?:0|[1-9][0-9]*)(?:\.[0-9]+)?")
 
 
 def catalog():
@@ -47,7 +47,7 @@ def validate(settings):
     if settings.deadline and not re.fullmatch(r"[1-9][0-9]{0,8}", settings.deadline):
         raise UsageError("Лимит времени задания должен быть целым положительным числом секунд.")
     if settings.method != "example" and settings.temperature and not TEMPERATURE.fullmatch(settings.temperature):
-        raise UsageError("METRICS_TEMPERATURE должна быть числом от 0 до 2 с десятичной точкой.")
+        raise UsageError("METRICS_TEMPERATURE должна быть неотрицательным числом.")
     if settings.method in AUX_MODELS and settings.device not in ("cpu", "gpu"):
         raise UsageError("Устройство дополнительных моделей должно быть cpu или gpu.")
     if settings.method not in AUX_MODELS and settings.device:

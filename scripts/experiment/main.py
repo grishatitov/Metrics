@@ -1,17 +1,16 @@
 """Command-line entry point for the evaluation experiment."""
 
 import argparse
-import re
-
 from scripts.common import cli
 
 
 def main(argv):
     parser = argparse.ArgumentParser(
         description="Последовательный эксперимент оценки моделей",
-        usage=("experiment.sh {run,stop,status} [модель] [имя-прогона] [лимит]\n"
+        usage=("experiment.sh run [модель] [имя-прогона] [температура] [лимит]\n"
+               "       experiment.sh {stop,status} [модель] [имя-прогона]\n"
                "       experiment.sh {clear,distilation}"),
-        epilog="Лимит доступен для run. Имя прогона — полное имя Job.",
+        epilog="Температура по умолчанию — 0. Имя прогона — полное имя Job.",
     )
     parser.add_argument("action", choices=("run", "stop", "status", "clear", "distilation"))
     parser.add_argument("targets", nargs="*", metavar="аргумент")
@@ -31,22 +30,33 @@ def main(argv):
             parser.error("Команда clear выполняется без аргументов.")
         return execute("clear", None, None, None)
 
-    limit = None
-    if args.action == "run" and targets and re.fullmatch(r"[+-]?[0-9]+", targets[-1]):
-        try:
-            limit = int(targets.pop())
-        except ValueError:
-            parser.error("Лимит должен быть положительным целым числом.")
-        if limit < 1:
-            parser.error("Лимит должен быть положительным целым числом.")
-
     from scripts.methods.jobs import RUN_NAME
     from scripts.models.llama import model_ids
 
     model = targets.pop(0) if targets and targets[0] in model_ids() else None
-    if len(targets) > 1 or (targets and not RUN_NAME.fullmatch(targets[0])):
+    name = targets.pop(0) if targets and RUN_NAME.fullmatch(targets[0]) else None
+    if args.action != "run":
+        if targets:
+            parser.error("Укажите модель из ./models.sh list и полное имя Job из ./methods.sh jobs.")
+        return execute(args.action, model, name, None)
+
+    from scripts.methods.runs import POSITIVE_INTEGER, TEMPERATURE
+
+    if len(targets) > 2:
         parser.error("Укажите модель из ./models.sh list и полное имя Job из ./methods.sh jobs.")
-    execute(args.action, model, targets[0] if targets else None, limit)
+    temperature = targets[0] if targets else "0"
+    limit_text = targets[1] if len(targets) == 2 else ""
+    if not TEMPERATURE.fullmatch(temperature):
+        parser.error("Температура должна быть неотрицательным числом.")
+    if limit_text and not POSITIVE_INTEGER.fullmatch(limit_text):
+        parser.error("Лимит должен быть положительным целым числом.")
+    if "." in temperature:
+        temperature = temperature.rstrip("0").rstrip(".")
+    try:
+        limit = int(limit_text) if limit_text else None
+    except ValueError:
+        parser.error("Лимит должен быть положительным целым числом.")
+    return execute("run", model, name, limit, temperature=temperature)
 
 
 if __name__ == "__main__":
