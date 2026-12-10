@@ -2,6 +2,10 @@
 {{- if not (has $metric (list "gaia-validation" "human-eval")) }}
 {{- fail "Доступны gaia-validation и human-eval" }}
 {{- end }}
+{{- $sampleTimeout := int .Values.gaiaSampleTimeoutSeconds }}
+{{- if and (eq $metric "gaia-validation") (lt $sampleTimeout 1) }}
+{{- fail "gaiaSampleTimeoutSeconds должен быть положительным числом секунд" }}
+{{- end }}
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -47,10 +51,30 @@ spec:
             - { name: OMP_NUM_THREADS, value: "2" }
             {{- if eq $metric "gaia-validation" }}
             - { name: SEARXNG_URL, value: {{ .Values.searxngURL | quote }} }
+            - { name: GAIA_SAMPLE_TIMEOUT_SECONDS, value: {{ $sampleTimeout | quote }} }
             - name: HF_TOKEN
               valueFrom:
                 secretKeyRef: { name: gaia-token, key: HF_TOKEN }
             {{- end }}
+          {{- if eq $metric "gaia-validation" }}
+          livenessProbe:
+            # Two attempts plus time for sandbox setup and cleanup.
+            exec:
+              command:
+                - python
+                - -c
+                - |
+                  from pathlib import Path
+                  from time import time
+
+                  output = Path("/output")
+                  last_update = max((log.stat().st_mtime for log in (output / "inspect").glob("*.eval")),
+                                    default=output.stat().st_mtime)
+                  if time() - last_update > {{ add (mul 2 $sampleTimeout) 1800 }}:
+                      raise SystemExit("GAIA journal stopped updating.")
+            periodSeconds: 60
+            timeoutSeconds: 5
+          {{- end }}
           resources:
             requests: { cpu: 500m, memory: 512Mi }
             limits: { cpu: "5", memory: 8Gi }
