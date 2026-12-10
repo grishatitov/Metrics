@@ -14,7 +14,6 @@ spec:
   automountServiceAccountToken: false
   enableServiceLinks: false
   restartPolicy: Never
-  activeDeadlineSeconds: 3600
   securityContext:
     runAsNonRoot: true
     runAsUser: 1000
