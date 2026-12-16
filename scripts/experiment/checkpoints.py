@@ -11,7 +11,6 @@ from .cluster import benchmark_jobs, command, is_experiment_job, is_running
 from .metrics import METHODS
 
 ROOT = Path("volumes/app/experiments")
-TEMPERATURES = ("0", "0.5", "1", "1.5", "2")
 SAMPLE_DEADLINE = 3600
 
 
@@ -167,11 +166,11 @@ def migrate_checkpoints():
                 directory.rmdir()
 
 
-def create_plan(model):
+def create_plan(model, temperature):
     models = [model] if model else model_ids()
     methods = command("./methods.sh", "list", capture=True).splitlines()
     return [{"model": name, "temperature": temperature, "method": method}
-            for name, temperature, method in product(models, TEMPERATURES, methods)]
+            for name, method in product(models, methods)]
 
 
 def validate_plan(plan, repeat):
@@ -179,35 +178,35 @@ def validate_plan(plan, repeat):
         if len(plan) != 1 or plan[0]["method"] not in METHODS:
             raise RuntimeError("Для повтора нужен один известный метод оценки.")
         return
-    combinations = [(step["model"], step["temperature"], step["method"]) for step in plan]
-    models = dict.fromkeys(model for model, _, _ in combinations)
-    methods = dict.fromkeys(method for _, _, method in combinations)
-    if not models or methods.keys() != METHODS or combinations != list(product(models, TEMPERATURES, methods)):
-        raise RuntimeError("В плане ожидаются все методы и температуры для каждой выбранной модели.")
+    combinations = [(step["model"], step["method"]) for step in plan]
+    models = dict.fromkeys(model for model, _ in combinations)
+    methods = dict.fromkeys(method for _, method in combinations)
+    temperatures = {step["temperature"] for step in plan}
+    if len(temperatures) != 1 or methods.keys() != METHODS or combinations != list(product(models, methods)):
+        raise RuntimeError("В плане ожидаются все методы для каждой выбранной модели при одной температуре.")
 
 
-def load_plan(model, limit, source=None):
+def load_plan(model, limit, source=None, *, temperature="0"):
     if source:
         model = model or source["model"]
         if model not in model_ids():
-            raise RuntimeError("Модель исходного прогона неизвестна. Укажите модель из ./models.sh list.")
+            raise RuntimeError("Модели исходного прогона нет в каталоге. Укажите модель из ./models.sh list.")
         scope = f'repeat-{source["job"]}-{model}'
         limit = source.get("limit") if limit is None else limit
+        plan = [{"model": model, "method": source["method"], "temperature": temperature,
+                 "device": source.get("device", "cpu")}]
     else:
         scope = f"model-{model}" if model else "default"
+        plan = create_plan(model, temperature)
+    scope += f"-t{temperature}"
+    validate_plan(plan, source is not None)
     requested = dict.fromkeys(sorted(METHODS), limit) if limit is not None else {}
     saved = [(path, state) for path, state in checkpoints() if state.get("scope", path.parent.name) == scope]
     path, state = max(saved, key=lambda item: (item[0].stat().st_mtime_ns, item[0].name),
                       default=(None, None))
-    if state is None or state["next"] == len(state["plan"]) or (
+    if state is None or state["plan"] != plan or state["next"] == len(plan) or (
         state["next"] and limit is not None and state.get("limits", {}) != requested
     ):
-        if source:
-            plan = [{"model": model, "method": source["method"], "temperature": source["temperature"],
-                     "device": source.get("device", "cpu")}]
-        else:
-            plan = create_plan(model)
-        validate_plan(plan, source is not None)
         path = new_state_path(plan[0]["model"])
         state = {"plan": plan, "next": 0, "active": None, "scope": scope, "limits": requested,
                  "checkpoint": f"experiment-{stamp()}"}
@@ -215,7 +214,6 @@ def load_plan(model, limit, source=None):
             state["repeat_of"] = source["job"]
     elif limit is not None:
         state["limits"] = requested
-    validate_plan(state["plan"], state.get("repeat_of"))
     state.setdefault("limits", {})
     state.setdefault("checkpoint", path.parent.name)
     state["deadline_seconds"] = SAMPLE_DEADLINE if state["limits"] else None

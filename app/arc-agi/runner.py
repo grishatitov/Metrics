@@ -3,12 +3,34 @@ import os
 from pathlib import Path
 from urllib.request import urlopen
 
+import httpx2
 from inspect_ai import eval
 
 from arc_agi import ARC_DATASET, ARC_PROTOCOL, ARC_TRIALS, arc_agi
 
 
 OUTPUT = Path("/output")
+
+
+class LlamaContextClient(httpx2.AsyncClient):
+    async def send(self, request, **kwargs):
+        response = await super().send(request, **kwargs)
+        if response.status_code != 400 or not request.url.path.endswith("/chat/completions"):
+            return response
+        try:
+            body = json.loads(await response.aread())
+        except ValueError:
+            return response
+        error = body.get("error") if isinstance(body, dict) else None
+        if not isinstance(error, dict) or error.get("type") != "exceed_context_size_error":
+            return response
+
+        # Report llama.cpp context overflow using the code Inspect expects.
+        error["code"] = "context_length_exceeded"
+        headers = response.headers.copy()
+        for name in ("Content-Length", "Content-Encoding", "Transfer-Encoding"):
+            headers.pop(name, None)
+        return httpx2.Response(400, json=body, headers=headers, request=request)
 
 
 def save_json(name, value):
@@ -36,6 +58,7 @@ def main():
     os.environ["LLAMA_SERVER_API_KEY"] = "local"
     logs = eval(
         task, model=f"openai-api/llama-server/{model['id']}", model_base_url=llama_url + "/v1",
+        model_args={"http_client": LlamaContextClient()},
         limit=limit, log_dir=str(OUTPUT / "inspect"), log_format="eval",
         max_tokens=1024, max_samples=1, max_connections=1, fail_on_error=True,
     )

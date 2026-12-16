@@ -85,6 +85,10 @@ def solve_grids():
                 output = await model.generate(
                     prompt, config=GenerateConfig(max_tokens=2048, temperature=temperature, seed=1234 + trial)
                 )
+                if output.stop_reason == "model_length":
+                    print(f"ARC-AGI — контекст превышен в задаче {state.sample_id}", flush=True)
+                    attempts.extend([None] * (ARC_TRIALS - trial))
+                    break
                 attempts.append(parse_grid(output.completion))
             predictions.append(attempts)
         state.output = ModelOutput.from_content(str(state.model), json.dumps(predictions))

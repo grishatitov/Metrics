@@ -1,41 +1,55 @@
 ---
 - name: Проверить установленный Docker
   ansible.builtin.command: docker --version
+  check_mode: false
   changed_when: false
   failed_when: false
   register: host_docker_cli
   when: not host_is_wsl | bool
 
-- name: Индексы APT
+- name: Подготовить пакеты Ubuntu
   become: true
+  vars:
+    host_packages: >-
+      {{ ['ca-certificates', 'curl', 'git', 'openssl', 'python3-venv', 'unzip']
+         + (['docker.io'] if not (host_is_wsl | bool) and host_docker_cli.rc != 0 else []) }}
   block:
-    - name: Обновить индексы APT при необходимости
-      ansible.builtin.apt:
-        update_cache: true
-        cache_valid_time: 3600
-        update_cache_retries: 1
-        lock_timeout: 600
-  rescue:
-    - name: Повторить обновление с выводом ошибок APT
-      ansible.builtin.command: apt-get -o Acquire::Retries=1 update --error-on=any
+    - name: Проверить установленные пакеты
+      ansible.builtin.command:
+        argv: >-
+          {{ ['dpkg-query', '--show', '--showformat=${db:Status-Status}\\n'] + host_packages }}
+      register: host_package_status
+      check_mode: false
       changed_when: false
+      failed_when: host_package_status.rc not in [0, 1]
 
-- name: Пакеты Ubuntu
-  become: true
-  ansible.builtin.apt:
-    name: [ca-certificates, curl, git, openssl, python3-venv, unzip]
-    lock_timeout: 600
+    - name: Установить недостающие пакеты
+      when: >-
+        host_package_status.rc != 0 or
+        host_package_status.stdout_lines != ['installed'] * (host_packages | length)
+      block:
+        - name: Индексы APT
+          block:
+            - name: Обновить индексы APT при необходимости
+              ansible.builtin.apt:
+                update_cache: true
+                cache_valid_time: 3600
+                update_cache_retries: 1
+                lock_timeout: 600
+          rescue:
+            - name: Повторить обновление с выводом ошибок APT
+              ansible.builtin.command: apt-get -o Acquire::Retries=1 update --error-on=any
+              changed_when: false
+
+        - name: Пакеты Ubuntu
+          ansible.builtin.apt:
+            name: "{{ host_packages }}"
+            lock_timeout: 600
 
 - name: Docker Engine в Ubuntu
   become: true
   when: not host_is_wsl | bool
   block:
-    - name: Установить Docker при отсутствии
-      ansible.builtin.apt:
-        name: docker.io
-        lock_timeout: 600
-      when: host_docker_cli.rc != 0
-
     - name: Запустить Docker
       ansible.builtin.service:
         name: docker

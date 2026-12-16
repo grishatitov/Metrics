@@ -187,7 +187,7 @@ def start_background(path, state, previous, lock_fd):
     print(f"Эксперимент запущен в фоне (PID {process.pid}). Прогресс — ./experiment.sh status")
 
 
-def execute(action, model, name, limit):
+def execute(action, model, name, limit, *, temperature="0"):
     if action == "status":
         status(model, name)
         return
@@ -217,7 +217,7 @@ def execute(action, model, name, limit):
 
         source = named_job(name)[2] if name else None
         migrate_checkpoints()
-        path, state = load_plan(model, limit, source)
+        path, state = load_plan(model, limit, source, temperature=temperature)
         path.parent.mkdir(parents=True, exist_ok=True)
         previous = name if source and source.get("result") in (None, "Running") and not state["active"] else None
         start_background(path, state, previous, lock)

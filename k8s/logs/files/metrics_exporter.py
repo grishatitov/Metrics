@@ -147,7 +147,9 @@ def gather_run(run, benchmark):
             return model, 0, []
         data, timestamp = read_result(run / 'inspect-summary.json')
         result = mapping(mapping(data).get('results'))
-        rows.append(('count', benchmark, scores(result, ('total_samples', 'completed_samples'))))
+        rows.append(('count', benchmark, scores(result, (
+            'total_samples', 'completed_samples', 'scored_samples', 'failed_samples',
+        ))))
         scorers = result.get('scores')
         for scorer in scorers if isinstance(scorers, list) else []:
             scorer = mapping(scorer)
