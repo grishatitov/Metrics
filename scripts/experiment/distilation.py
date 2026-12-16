@@ -12,17 +12,39 @@ from pathlib import Path
 from statistics import mean
 from tempfile import TemporaryDirectory
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "k8s/logs/files"))
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "k8s/logs/files"))
 from metrics_exporter import METHODS, SANDBOX_METHODS, experiment_evaluation, experiment_scores
 
 
 COLUMNS = ["Метод", "T", "Оценка", "VRAM, МиБ", "RAM, МиБ", "CPU, %", "GPU, %", "Время, с"]
 BYTES_PER_MIB = 1024 ** 2
+BYTES_PER_GIB = 1024 ** 3
 SCRAPE_GRACE = 35
 
 
 def read_json(path):
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def node_limits(path):
+    source = path.read_text(encoding="utf-8")
+    nodes = re.search(r'(?ms)^variable\s+"nodes"\s*\{(.*?)^\}', source)
+    defaults = re.search(r"\bdefault\s*=\s*\{((?:[^{}]|\{[^{}]*\})*)\}", nodes[1]) if nodes else None
+    if not defaults:
+        raise ValueError(f'В {path} не найдено значение по умолчанию для переменной "nodes".')
+
+    limits = {}
+    for node, fields in re.findall(r"\b(\w+)\s*=\s*\{([^{}]*)\}", defaults[1]):
+        limits[node] = {
+            key: float(value) for key, value in re.findall(
+                r"\b(cpus|memory_gib|vram_mib)\s*=\s*(\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)", fields
+            )
+        }
+    for node in ("llms", "apps"):
+        if not {"cpus", "memory_gib", "vram_mib"} <= limits.get(node, {}).keys():
+            raise ValueError(f"В {path} не найдены пределы CPU, RAM или VRAM для узла {node}.")
+    return limits
 
 
 def completed_runs(root):
@@ -64,36 +86,48 @@ def run_scores(run, folder, results):
     return tuple(value * scale for _, _, value in scores)
 
 
-def run_samples(responses, metric, start, end):
+def run_samples(responses, metric, start, end, maximum):
     points = defaultdict(float)
     for series in responses.get(metric, {}).get("data", {}).get("result", []):
         for timestamp, sample in series["values"]:
             value = float(sample)
-            if start <= timestamp <= end and math.isfinite(value):
+            if start <= timestamp <= end and 0 <= value <= maximum:
                 points[timestamp] += value
-    return points
+    return {timestamp: value for timestamp, value in points.items() if value <= maximum}
 
 
-def measurements(run, folder):
+def measurements(run, folder, limits):
     start, end = run["started_at"], run["ended_at"]
     responses = read_json(folder / "samples.json")["responses"]
-    groups = ("llama", "job", "sandbox") if run["method"] in SANDBOX_METHODS else ("llama", "job")
-    ram = defaultdict(float)
-    cpu = []
-    for group in groups:
-        group_ram = run_samples(responses, f"{group}_ram_bytes", start, end)
-        for timestamp, value in group_ram.items():
-            ram[timestamp] += value
-        seconds = run["metrics"].get(f"{group}_cpu_seconds")
-        if seconds is not None:
-            cpu.append(seconds)
-    vram = run_samples(responses, "gpu_vram_bytes", start, end)
-    gpu = run_samples(responses, "gpu_utilization_percent", start, end)
+    groups = {"llama": "llms", "job": "llms" if run.get("device") == "gpu" else "apps"}
+    if run["method"] in SANDBOX_METHODS:
+        groups["sandbox"] = "apps"
     duration = end - start
+    window = duration + SCRAPE_GRACE
+    ram_limits = {node: limits[node]["memory_gib"] * BYTES_PER_GIB for node in set(groups.values())}
+    cpu_limits = {node: limits[node]["cpus"] * window for node in ram_limits}
+    ram_by_node = defaultdict(lambda: defaultdict(float))
+    cpu_by_node = defaultdict(float)
+    for group, node in groups.items():
+        points = run_samples(responses, f"{group}_ram_bytes", start, end, ram_limits[node])
+        for timestamp, value in points.items():
+            ram_by_node[node][timestamp] += value
+        seconds = run["metrics"].get(f"{group}_cpu_seconds")
+        if seconds is not None and 0 <= seconds <= cpu_limits[node]:
+            cpu_by_node[node] += seconds
+
+    ram = defaultdict(float)
+    for node, points in ram_by_node.items():
+        for timestamp, value in points.items():
+            if value <= ram_limits[node]:
+                ram[timestamp] += value
+    cpu = [value for node, value in cpu_by_node.items() if value <= cpu_limits[node]]
+    vram = run_samples(responses, "gpu_vram_bytes", start, end, limits["llms"]["vram_mib"] * BYTES_PER_MIB)
+    gpu = run_samples(responses, "gpu_utilization_percent", start, end, 100)
     return (
         max(vram.values()) / BYTES_PER_MIB if vram else None,
         max(ram.values()) / BYTES_PER_MIB if ram else None,
-        sum(cpu) * 100 / (duration + SCRAPE_GRACE) if cpu else None,
+        sum(cpu) * 100 / window if cpu else None,
         mean(gpu.values()) if gpu else None,
         duration,
     )
@@ -116,6 +150,7 @@ def average(values):
 
 def build_tables(volumes):
     checkpoint, runs = completed_runs(volumes / "app/experiments")
+    limits = node_limits(ROOT / "terraform/variables.tf")
     tables = defaultdict(list)
     scores_by_case, resources_by_case = defaultdict(list), defaultdict(list)
     methods = dict.fromkeys(method for _, method, _ in runs)
@@ -131,7 +166,7 @@ def build_tables(volumes):
             raise ValueError(f"Некорректное имя модели «{model}».")
         run, folder = runs[key]
         scores = run_scores(run, folder, volumes / "app/results")
-        resources = measurements(run, folder)
+        resources = measurements(run, folder, limits)
         tables[model].append(format_row(method, temperature, scores, resources))
         scores_by_case[method, temperature].append(scores)
         resources_by_case[method, temperature].append(resources)
