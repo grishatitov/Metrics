@@ -4,7 +4,6 @@ import csv
 import json
 import math
 import re
-import struct
 import sys
 from collections import defaultdict
 from decimal import ROUND_HALF_UP, Decimal
@@ -20,11 +19,6 @@ from metrics_exporter import METHODS, SANDBOX_METHODS, experiment_evaluation, ex
 COLUMNS = ["Метод", "T", "Оценка", "VRAM, МиБ", "RAM, МиБ", "CPU, %", "GPU, %", "Время, с"]
 BYTES_PER_MIB = 1024 ** 2
 SCRAPE_GRACE = 35
-SAMPLE_STEP = 15
-CONTAINER_METRICS = {
-    "container_cpu_usage_seconds_total": "cpu",
-    "container_memory_working_set_bytes": "ram",
-}
 
 
 def read_json(path):
@@ -80,134 +74,29 @@ def run_samples(responses, metric, start, end):
     return points
 
 
-def unsigned_varint(data, offset):
-    value = 0
-    for shift in range(0, 70, 7):
-        byte = data[offset]
-        offset += 1
-        value |= (byte & 127) << shift
-        if byte < 128:
-            return value, offset
-    raise ValueError("Повреждён индекс блока Prometheus.")
-
-
-def signed_varint(value):
-    return (value >> 1) ^ -(value & 1)
-
-
-def felm_chunks(index, intervals):
-    # Prometheus V2 index: symbol table and aligned series records, located by the trailing TOC.
-    # https://github.com/prometheus/prometheus/blob/main/tsdb/docs/format/index.md
-    symbols_start, series_start, series_end, *_ = struct.unpack_from(">6Q", index, len(index) - 52)
-    count, = struct.unpack_from(">I", index, symbols_start + 4)
-    symbols = []
-    offset = symbols_start + 8
-    for _ in range(count):
-        size, offset = unsigned_varint(index, offset)
-        symbols.append(index[offset:offset + size].decode("utf-8"))
-        offset += size
-
-    offset = (series_start + 15) & ~15
-    while offset < series_end and index[offset]:
-        size, cursor = unsigned_varint(index, offset)
-        offset = (cursor + size + 4 + 15) & ~15
-        count, cursor = unsigned_varint(index, cursor)
-        name, cursor = unsigned_varint(index, cursor)
-        metric, cursor = unsigned_varint(index, cursor)
-        if symbols[name] != "__name__" or symbols[metric] not in CONTAINER_METRICS:
-            continue
-        labels = {}
-        for _ in range(count - 1):
-            name, cursor = unsigned_varint(index, cursor)
-            value, cursor = unsigned_varint(index, cursor)
-            labels[symbols[name]] = symbols[value]
-        job = labels.get("pod", "").rsplit("-", 1)[0]
-        if (job not in intervals or labels.get("namespace") != "app"
-                or labels.get("container") != "evaluate" or labels.get("metrics_path") != "/metrics/resource"):
-            continue
-
-        # A short Job has at most one useful scrape. The first point in its chunk is stored verbatim.
-        count, cursor = unsigned_varint(index, cursor)
-        last_end = reference = 0
-        start, end = intervals[job]
-        for i in range(count):
-            delta, cursor = unsigned_varint(index, cursor)
-            span, cursor = unsigned_varint(index, cursor)
-            chunk, cursor = unsigned_varint(index, cursor)
-            timestamp = last_end + delta if i else signed_varint(delta)
-            last_end = timestamp + span
-            reference = reference + signed_varint(chunk) if i else chunk
-            if start <= timestamp <= end:
-                yield job, CONTAINER_METRICS[symbols[metric]], timestamp, reference
-
-
-def first_chunk_value(block, reference):
-    segment = (reference >> 32) + 1
-    with (block / "chunks" / f"{segment:06d}").open("rb") as stream:
-        stream.seek(reference & 0xFFFFFFFF)
-        header = stream.read(32)
-    _, encoding = unsigned_varint(header, 0)
-    if header[encoding] != 1:  # Float XOR chunk.
-        return None
-    _, value_offset = unsigned_varint(header, encoding + 3)
-    value, = struct.unpack_from(">d", header, value_offset)
-    return value if math.isfinite(value) else None
-
-
-def felm_archive_samples(database, runs):
-    intervals = {run["job"]: (round(run["started_at"] * 1000), round(run["ended_at"] * 1000))
-                 for run, _ in runs if run["method"] == "felm"
-                 and run["ended_at"] - run["started_at"] < SAMPLE_STEP
-                 and ("job_cpu_seconds" not in run["metrics"] or not run["metrics"].get("peak_job_ram_bytes"))}
-    samples = defaultdict(dict)
-    if not intervals:
-        return {}
-    for path in database.glob("*/meta.json"):
-        meta = read_json(path)
-        if not any(start < meta["maxTime"] and end >= meta["minTime"] for start, end in intervals.values()):
-            continue
-        index = (path.parent / "index").read_bytes()
-        if not index.startswith(b"\xba\xaa\xd7\x00\x02"):
-            continue
-        for job, metric, timestamp, reference in felm_chunks(index, intervals):
-            value = first_chunk_value(path.parent, reference)
-            if value is not None and (metric not in samples[job] or timestamp > samples[job][metric][0]):
-                samples[job][metric] = (timestamp, value)
-    return {job: {metric: value for metric, (_, value) in points.items()} for job, points in samples.items()}
-
-
-def measurements(run, folder, container):
+def measurements(run, folder):
     start, end = run["started_at"], run["ended_at"]
     responses = read_json(folder / "samples.json")["responses"]
     groups = ("llama", "job", "sandbox") if run["method"] in SANDBOX_METHODS else ("llama", "job")
     ram = defaultdict(float)
     cpu = []
-    job_ram = run_samples(responses, "job_ram_bytes", start, end)
-    metrics = run["metrics"]
     for group in groups:
-        group_ram = job_ram if group == "job" else run_samples(responses, f"{group}_ram_bytes", start, end)
+        group_ram = run_samples(responses, f"{group}_ram_bytes", start, end)
         for timestamp, value in group_ram.items():
             ram[timestamp] += value
-        seconds = metrics.get(f"{group}_cpu_seconds")
+        seconds = run["metrics"].get(f"{group}_cpu_seconds")
         if seconds is not None:
             cpu.append(seconds)
     vram = run_samples(responses, "gpu_vram_bytes", start, end)
     gpu = run_samples(responses, "gpu_utilization_percent", start, end)
     duration = end - start
-    extra_ram = container.get("ram") if not any(job_ram.values()) else None
-    extra_cpu = container.get("cpu") if "job_cpu_seconds" not in metrics else None
-    ram_peak = max(ram.values(), default=None)
-    if extra_ram is not None:
-        ram_peak = (ram_peak or 0) + extra_ram
-    if extra_cpu is not None:
-        cpu.append(extra_cpu)
     return (
         max(vram.values()) / BYTES_PER_MIB if vram else None,
-        ram_peak / BYTES_PER_MIB if ram_peak is not None else None,
+        max(ram.values()) / BYTES_PER_MIB if ram else None,
         sum(cpu) * 100 / (duration + SCRAPE_GRACE) if cpu else None,
         mean(gpu.values()) if gpu else None,
         duration,
-    ), extra_ram is not None or extra_cpu is not None
+    )
 
 
 def numeric(value):
@@ -227,7 +116,6 @@ def average(values):
 
 def build_tables(volumes):
     checkpoint, runs = completed_runs(volumes / "app/experiments")
-    container_samples = felm_archive_samples(volumes / "logs/prometheus/prometheus-db", runs.values())
     tables = defaultdict(list)
     scores_by_case, resources_by_case = defaultdict(list), defaultdict(list)
     methods = dict.fromkeys(method for _, method, _ in runs)
@@ -243,9 +131,8 @@ def build_tables(volumes):
             raise ValueError(f"Некорректное имя модели «{model}».")
         run, folder = runs[key]
         scores = run_scores(run, folder, volumes / "app/results")
-        resources, recovered = measurements(run, folder, container_samples.get(run["job"], {}))
-        label = method + ("*" if recovered else "")
-        tables[model].append(format_row(label, temperature, scores, resources))
+        resources = measurements(run, folder)
+        tables[model].append(format_row(method, temperature, scores, resources))
         scores_by_case[method, temperature].append(scores)
         resources_by_case[method, temperature].append(resources)
 
