@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT / "k8s/logs/files"))
 from metrics_exporter import METHODS, SANDBOX_METHODS, experiment_evaluation, experiment_scores
 
 
-COLUMNS = ["Метод", "T", "Оценка", "VRAM, МиБ", "RAM, МиБ", "CPU, %", "GPU, %", "Время, с"]
+COLUMNS = ["Метод", "T", "Оценка", "VRAM, МиБ", "RAM, МиБ", "CPU, %", "GPU, %", "Время, с", "Шаг, с"]
 BYTES_PER_MIB = 1024 ** 2
 BYTES_PER_GIB = 1024 ** 3
 SCRAPE_GRACE = 35
@@ -130,6 +130,7 @@ def measurements(run, folder, limits):
         sum(cpu) * 100 / window if cpu else None,
         mean(gpu.values()) if gpu else None,
         duration,
+        max(15, math.ceil(window / 4000)),
     )
 
 
